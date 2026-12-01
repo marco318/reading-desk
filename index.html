@@ -81,7 +81,7 @@ footer .row+.row{margin-top:.4em}
 <footer>
   <div id="heard"></div>
   <div class="row"><textarea id="overall" rows="2" placeholder="Overall comment (o)"></textarea></div>
-  <div class="row"><button id="mic" title="Speak your marks: say a block number, a mark name, then your note">🎙 Voice (v)</button><span id="status">j / k move · mark keys shown on the current block · u unmark</span>
+  <div class="row"><button id="mic" title="Speak your marks: say a block number, a mark name, then your note">🎙 Voice (v)</button><span id="status">j / k move · [ ] switch session · n newest · u unmark</span>
     <button id="copy">Copy prompt ⌘↵</button></div>
 </footer>
 <script>
@@ -93,6 +93,8 @@ const store = {
 };
 let cfg = {marks:[], prompt_header:"", overall_label:"Overall", topics:[], speech_lang:"", default_mark:"comment", overall_word:"overall"};
 let doc = null, stack = [], docList = [], blocks = [], els = [], cur = -1, marks = {}, sent = false, pendingId = null, bannerGoto = -1;
+const unread = new Set();                    // sessions with a response not looked at yet
+const keyOf = d => d.session || d.id;
 const skip = b => b.type === "hr" || b.type === "sep";
 
 /* ---------- markdown → blocks ---------- */
@@ -230,7 +232,7 @@ function persist(){
 function dirty(){ return !sent && (Object.keys(marks).length > 0 || $("overall").value.trim() !== ""); }
 function summary(msg){
   const k = Object.keys(marks).length;
-  $("status").textContent = msg || (k ? k + " marked" : "j / k move · mark keys shown on the current block · u unmark");
+  $("status").textContent = msg || (k ? k + " marked" : "j / k move · [ ] switch session · n newest · u unmark");
 }
 
 /* ---------- documents ---------- */
@@ -246,8 +248,18 @@ async function refreshList(){
   docList.forEach(d => {                       // one row per session, newest first
     const key = d.session || d.id; if(seen.has(key)) return; seen.add(key);
     const o = document.createElement("option"); o.value = d.id;
-    o.textContent = d.ts.slice(11) + " · " + nameOf(d) + " · " + d.preview.replace(/\s+/g," "); sel.appendChild(o); });
+    o.textContent = (unread.has(key) ? "● " : "") + d.ts.slice(11) + " · " + nameOf(d) + " · " + d.preview.replace(/\s+/g," "); sel.appendChild(o); });
   if(doc){ const mine = docList.find(d => (d.session || d.id) === (doc.session || doc.id)); if(mine) sel.value = mine.id; }
+}
+function notice(){                            // point the button at the newest unread session
+  const d = docList.find(d => unread.has(keyOf(d)));
+  pendingId = d ? d.id : null;
+  if(d){ bannerGoto = -1; $("banner").textContent = "New: " + nameOf(d) + " (n)"; $("banner").style.display = "inline-block"; }
+  else if(bannerGoto < 0) $("banner").style.display = "none";
+}
+function switchSession(dir){
+  const sel = $("docs"), i = sel.selectedIndex + dir;
+  if(i >= 0 && i < sel.options.length){ persist(); load(sel.options[i].value); }
 }
 function earlierDoc(){
   if(!stack.length || !stack[0].session) return null;
@@ -277,9 +289,9 @@ function build(){
 function firstOf(k){ return blocks.findIndex(b => b.doc === k && !skip(b)); }
 function show(d){
   stack = [d]; sent = false; pendingId = null; bannerGoto = -1; cur = -1;
-  $("banner").style.display = "none";
+  unread.delete(keyOf(d)); $("banner").style.display = "none";
   build(); renderAll(); window.scrollTo(0,0); summary();
-  refreshList().then(() => { if(earlierDoc() && !$("earlier")) renderAll(); }).catch(()=>{});
+  refreshList().then(() => { notice(); if(earlierDoc() && !$("earlier")) renderAll(); }).catch(()=>{});
 }
 async function load(id){ try { show(await api("/api/doc" + (id ? "?id=" + encodeURIComponent(id) : ""))); } catch(e){} }
 async function arrived(id){
@@ -297,8 +309,8 @@ async function arrived(id){
     else { cur = -1; setCur(first, false); els[first].scrollIntoView({block:"start"}); window.scrollBy(0,-90); }
     return;
   }
-  if(dirty()){ pendingId = id; bannerGoto = -1; $("banner").textContent = "New: " + nameOf(d).split("/").pop() + " — load"; $("banner").style.display = "inline-block"; refreshList().catch(()=>{}); }
-  else show(d);
+  if(!doc){ show(d); return; }
+  unread.add(keyOf(d)); refreshList().then(notice).catch(()=>{});   // another session: tell, don't switch
 }
 async function pasteText(text){
   if(!text || !text.trim()) return;
@@ -436,6 +448,8 @@ document.addEventListener("keydown", e => {
   if(c === "KeyK" || c === "ArrowUp"){ e.preventDefault(); step(-1); return; }
   if(c === "KeyU" || c === "Backspace"){ e.preventDefault(); unmark(cur); return; }
   if(c === "KeyO"){ e.preventDefault(); $("overall").focus(); return; }
+  if(c === "KeyN" && pendingId){ e.preventDefault(); persist(); load(pendingId); return; }
+  if(c === "BracketLeft" || c === "BracketRight"){ e.preventDefault(); switchSession(c === "BracketLeft" ? -1 : 1); return; }
   if(c === "KeyV"){ e.preventDefault(); micToggle(); return; }
   if(c === "Enter"){ e.preventDefault(); focusNote(cur); return; }
   const t = cfg.marks.find(t => t.key && c === "Key" + t.key.toUpperCase());
@@ -451,7 +465,7 @@ $("copy").onclick = copyPrompt;
 $("mic").onclick = micToggle;
 $("banner").onclick = () => {
   if(bannerGoto >= 0 && els[bannerGoto]){ els[bannerGoto].scrollIntoView({block:"start"}); window.scrollBy(0,-90); bannerGoto = -1; $("banner").style.display = "none"; }
-  else if(pendingId) load(pendingId);
+  else if(pendingId){ persist(); load(pendingId); }
 };
 $("docs").onchange = e => load(e.target.value);
 $("overall").oninput = () => { sent = false; persist(); };

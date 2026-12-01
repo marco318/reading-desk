@@ -61,6 +61,8 @@ at the top has one row per session right away.
 | `c` | Mark as a plain comment |
 | `o` | Overall comment |
 | `v` | Voice on / off |
+| `[` / `]` | Previous / next session in the list |
+| `n` | Open the newest unread session |
 | `Esc` | Leave a text field |
 | `⌘Enter` | Copy the prompt and save the record |
 
@@ -78,8 +80,9 @@ Responses from the same session stack on one page, oldest first, until you
 send feedback; the next response then starts a fresh page ("Show earlier
 response" brings the previous one back). A turn that wrote several pieces of
 text arrives as one response. The list at the top has one row per session,
-named by the session's title. If something arrives while you have unsent
-marks, the page keeps your place and shows a button.
+named by the session's title. A response from another session never replaces
+what you are reading: its row gets a ● and a button names it (`n` opens it).
+Marks are kept per response, so switching away loses nothing.
 
 The prompt looks like this:
 
