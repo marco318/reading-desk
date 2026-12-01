@@ -195,7 +195,12 @@ def load_recent():
     for mtime, f in files:
         rows = read_rows(f) or []
         starts = [i for i, d in enumerate(rows) if real_prompt(d)]
-        texts = assistant_texts(rows[starts[-1]:] if starts else rows)
+        texts, end = [], len(rows)
+        for i in reversed(starts or [0]):  # a turn still in progress may have no text yet
+            texts = assistant_texts(rows[i:end])
+            if texts:
+                break
+            end = i
         if not texts:
             continue
         title = next((d["customTitle"] for d in reversed(rows)

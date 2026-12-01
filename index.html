@@ -293,11 +293,11 @@ async function arrived(id){
     build(); if(keep){ const i = blocks.findIndex(b => b.doc === stack.length-1-(stack.length-1-keep.doc) && b.li === keep.li); if(i >= 0) cur = i; }
     renderAll(); summary(); refreshList().catch(()=>{});
     const first = firstOf(stack.length-1);
-    if(busy){ bannerGoto = first; pendingId = null; $("banner").textContent = "New response below ↓"; $("banner").style.display = "inline-block"; }
+    if(busy){ if(!pendingId){ bannerGoto = first; $("banner").textContent = "New response below ↓"; $("banner").style.display = "inline-block"; } }
     else { cur = -1; setCur(first, false); els[first].scrollIntoView({block:"start"}); window.scrollBy(0,-90); }
     return;
   }
-  if(dirty()){ pendingId = id; bannerGoto = -1; $("banner").textContent = "New response — load"; $("banner").style.display = "inline-block"; refreshList().catch(()=>{}); }
+  if(dirty()){ pendingId = id; bannerGoto = -1; $("banner").textContent = "New: " + nameOf(d).split("/").pop() + " — load"; $("banner").style.display = "inline-block"; refreshList().catch(()=>{}); }
   else show(d);
 }
 async function pasteText(text){
