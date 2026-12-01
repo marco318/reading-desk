@@ -1,0 +1,13 @@
+{
+  "port": 4747,
+  "data_dir": "~/Documents/reading-desk-notes",
+  "keep": 30,
+  "prompt_header": "Feedback on your previous response. Each item quotes the start of the passage it refers to.",
+  "overall_label": "Overall",
+  "marks": [
+    {"key": "d", "id": "disagree", "label": "Disagree"},
+    {"key": "q", "id": "question", "label": "Question"},
+    {"key": "a", "id": "agree", "label": "Agree"},
+    {"key": "e", "id": "expand", "label": "Explain more"}
+  ]
+}

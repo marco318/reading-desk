@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reading-desk</title>
+<style>
+:root{
+  --bg:#faf9f5; --fg:#1f1e1b; --muted:#8b867c; --line:#e3dfd6; --cur:#f3efe3; --card:#ffffff; --accent:#2f6fde;
+  --m0:#cf4a3f; --m1:#c48a14; --m2:#2e9460; --m3:#3b78d8; --m4:#8a57c9; --m5:#5d6470;
+  --fs:19px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#181716; --fg:#e8e5de; --muted:#8e887d; --line:#35322e; --cur:#262422; --card:#211f1d; --accent:#7aa7f5; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:var(--fs)/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif;padding-bottom:11em}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;display:flex;gap:.5em;align-items:center;flex-wrap:wrap;
+  padding:.45em .8em;background:var(--bg);border-bottom:1px solid var(--line);font-size:14px}
+header select{max-width:22em;flex:1 1 10em;min-width:0}
+header input{width:10em}
+header select,header input,header button,footer button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em}
+header button,footer button,.mk button{cursor:pointer}
+#banner{display:none;background:var(--accent);color:#fff;border:0}
+main{max-width:46em;margin:0 auto;padding:1em .6em}
+#empty{color:var(--muted);text-align:center;padding:5em 1em}
+.b{display:grid;grid-template-columns:2.4em minmax(0,1fr);column-gap:.5em;padding:.2em .5em .2em .3em;
+  border-left:4px solid transparent;border-radius:5px;cursor:pointer}
+.b.cur{background:var(--cur)}
+.b.marked{border-left-color:var(--mc)}
+.n{color:var(--muted);font-size:.72em;text-align:right;padding-top:.45em;user-select:none;font-variant-numeric:tabular-nums}
+.c{min-width:0;overflow-wrap:anywhere}
+.c h1,.c h2,.c h3,.c h4{margin:.5em 0 .1em;line-height:1.3}
+.c h1{font-size:1.45em}.c h2{font-size:1.25em}.c h3{font-size:1.1em}.c h4{font-size:1em}
+.c p{margin:.25em 0}
+.c .li{display:flex;gap:.5em}
+.c .li>span:first-child{color:var(--muted);flex:none;min-width:1.1em}
+.c pre{margin:.3em 0;padding:.6em .8em;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow-x:auto;font-size:.82em;line-height:1.5}
+.c code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 .25em}
+.c pre code{border:0;padding:0;background:none;font-size:1em}
+.c blockquote{margin:.3em 0;padding-left:.8em;border-left:3px solid var(--line);color:var(--muted)}
+.c .tw{overflow-x:auto}
+.c table{border-collapse:collapse;font-size:.88em;margin:.3em 0}
+.c th,.c td{border:1px solid var(--line);padding:.3em .55em;text-align:left;vertical-align:top}
+.c th{background:var(--card)}
+.c a{color:var(--accent)}
+.hr{padding:0 1em}.hr hr{border:0;border-top:1px solid var(--line);margin:.8em 0}
+.mk{grid-column:2;display:flex;flex-wrap:wrap;gap:.35em;align-items:center;margin:.25em 0 .35em;font-size:14px}
+.mk button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:.12em .7em}
+.mk button.on{background:var(--mc);border-color:var(--mc);color:#fff}
+.mk kbd{font:inherit;opacity:.55;margin-left:.35em;font-size:.85em}
+.mk textarea,footer textarea{flex:1 1 100%;width:100%;resize:vertical;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4em .6em;font-size:16px;line-height:1.5}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:.5em .8em;font-size:14px}
+footer .row{max-width:46em;margin:0 auto;display:flex;gap:.6em;align-items:center}
+footer .row+.row{margin-top:.4em}
+#status{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#copy{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <select id="docs" title="Recent responses"></select>
+  <button id="banner">New response — load</button>
+  <input id="topic" list="topics" placeholder="topic (inbox)" title="Folder the record is saved under">
+  <datalist id="topics"></datalist>
+  <button id="smaller" title="Smaller text">A−</button>
+  <button id="bigger" title="Larger text">A+</button>
+  <button id="paste" title="Load text from the clipboard (or press ⌘V)">Paste</button>
+</header>
+<main id="main"><div id="empty">Waiting for a response.<br>Finish a turn in Claude Code, or paste one with ⌘V.</div></main>
+<footer>
+  <div class="row"><textarea id="overall" rows="2" placeholder="Overall comment (o)"></textarea></div>
+  <div class="row"><span id="status">j / k move · mark keys shown on the current block · u unmark</span>
+    <button id="copy">Copy prompt ⌘↵</button></div>
+</footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+};
+let cfg = {marks:[], prompt_header:"", overall_label:"Overall", topics:[]};
+let doc = null, blocks = [], els = [], cur = -1, marks = {}, sent = false, pendingId = null;
+
+/* ---------- markdown → blocks ---------- */
+function parseBlocks(md){
+  const L = md.replace(/\r/g,"").split("\n"), out = []; let i = 0, para = [];
+  const flush = () => { if(para.length){ out.push({type:"p", raw:para.join("\n")}); para = []; } };
+  const isList = s => /^(\s*)([-*+]|\d+[.)])\s+/.exec(s);
+  const isFence = s => /^\s*(```|~~~)(.*)$/.exec(s);
+  while(i < L.length){
+    const s = L[i], f = isFence(s);
+    if(f){ flush(); const buf = []; i++;
+      while(i < L.length && !L[i].trim().startsWith(f[1])){ buf.push(L[i]); i++; }
+      i++; out.push({type:"code", raw:buf.join("\n"), lang:f[2].trim()}); continue; }
+    if(!s.trim()){ flush(); i++; continue; }
+    const h = /^(#{1,6})\s+(.*)$/.exec(s);
+    if(h){ flush(); out.push({type:"h", level:h[1].length, raw:h[2]}); i++; continue; }
+    if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(s)){ flush(); out.push({type:"hr", raw:""}); i++; continue; }
+    if(/^\s*\|/.test(s) && i+1 < L.length && /^\s*\|?[\s:|-]+$/.test(L[i+1]) && L[i+1].includes("-")){
+      flush(); const buf = [];
+      while(i < L.length && /^\s*\|/.test(L[i])){ buf.push(L[i]); i++; }
+      out.push({type:"table", raw:buf.join("\n")}); continue; }
+    if(/^\s*>/.test(s)){ flush(); const buf = [];
+      while(i < L.length && /^\s*>/.test(L[i])){ buf.push(L[i].replace(/^\s*>\s?/,"")); i++; }
+      out.push({type:"quote", raw:buf.join("\n")}); continue; }
+    const li = isList(s);
+    if(li){ flush(); const buf = [s.slice(li[0].length)]; i++;
+      while(i < L.length && L[i].trim() && !isList(L[i]) && !isFence(L[i]) && !/^#{1,6}\s/.test(L[i]) && !/^\s*\|/.test(L[i])){
+        buf.push(L[i].trim()); i++; }
+      out.push({type:"li", raw:buf.join("\n"), indent:Math.floor(li[1].length/2), marker:/\d/.test(li[2]) ? li[2] : "•"}); continue; }
+    para.push(s); i++;
+  }
+  flush();
+  let n = 0; out.forEach(b => { if(b.type !== "hr") b.n = ++n; });
+  return out;
+}
+function source(b){
+  if(b.type === "h") return "#".repeat(b.level) + " " + b.raw;
+  if(b.type === "li") return "  ".repeat(b.indent) + (b.marker === "•" ? "-" : b.marker) + " " + b.raw;
+  if(b.type === "code") return "```" + (b.lang||"") + "\n" + b.raw + "\n```";
+  if(b.type === "quote") return b.raw.split("\n").map(x => "> " + x).join("\n");
+  return b.raw;
+}
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function inline(s){
+  const codes = [];
+  s = esc(s).replace(/`([^`]+)`/g, (m,c) => { codes.push(c); return "\u0000" + (codes.length-1) + "\u0000"; });
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/~~([^~]+)~~/g, "<del>$1</del>")
+       .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\u0000(\d+)\u0000/g, (m,k) => "<code>" + codes[+k] + "</code>");
+  return s.replace(/\n/g, "<br>");
+}
+function contentHTML(b){
+  if(b.type === "h") return "<h" + Math.min(b.level,4) + ">" + inline(b.raw) + "</h" + Math.min(b.level,4) + ">";
+  if(b.type === "code") return "<pre><code>" + esc(b.raw) + "</code></pre>";
+  if(b.type === "quote") return "<blockquote>" + inline(b.raw) + "</blockquote>";
+  if(b.type === "li") return '<div class="li" style="margin-left:' + (b.indent*1.4) + 'em"><span>' + esc(b.marker) + "</span><span>" + inline(b.raw) + "</span></div>";
+  if(b.type === "table"){
+    const rows = b.raw.split("\n").map(r => r.trim().replace(/^\||\|$/g,"").split("|").map(c => c.trim()));
+    let h = '<div class="tw"><table>';
+    rows.forEach((r,k) => { if(k === 1) return; const t = k === 0 ? "th" : "td";
+      h += "<tr>" + r.map(c => "<" + t + ">" + inline(c) + "</" + t + ">").join("") + "</tr>"; });
+    return h + "</table></div>";
+  }
+  return "<p>" + inline(b.raw) + "</p>";
+}
+
+/* ---------- rendering ---------- */
+const typeOf = id => cfg.marks.find(t => t.id === id) || {id, label:id};
+const colorOf = id => { const k = cfg.marks.findIndex(t => t.id === id); return "var(--m" + (k < 0 ? 5 : k % 5) + ")"; };
+function blockEl(i){
+  const b = blocks[i], row = document.createElement("div");
+  if(b.type === "hr"){ row.className = "hr"; row.innerHTML = "<hr>"; return row; }
+  const m = marks[i];
+  row.className = "b" + (i === cur ? " cur" : "") + (m ? " marked" : "");
+  row.dataset.i = i;
+  if(m) row.style.setProperty("--mc", colorOf(m.type));
+  row.innerHTML = '<div class="n">' + b.n + '</div><div class="c">' + contentHTML(b) + "</div>";
+  if(i === cur || m){
+    const bar = document.createElement("div"); bar.className = "mk";
+    cfg.marks.forEach(t => {
+      if(!(i === cur) && !(m && m.type === t.id)) return;
+      const bt = document.createElement("button");
+      bt.style.setProperty("--mc", colorOf(t.id));
+      bt.textContent = t.label;
+      if(i === cur && t.key){ const k = document.createElement("kbd"); k.textContent = t.key; bt.appendChild(k); }
+      if(m && m.type === t.id) bt.className = "on";
+      bt.onclick = e => { e.stopPropagation(); setMark(i, t.id); };
+      bar.appendChild(bt);
+    });
+    if(m){
+      const ta = document.createElement("textarea");
+      ta.rows = Math.max(1, Math.min(8, (m.note.match(/\n/g)||[]).length + 1));
+      ta.placeholder = "Note (Esc to leave)"; ta.value = m.note;
+      ta.oninput = () => { m.note = ta.value; sent = false; persist(); };
+      ta.onclick = e => e.stopPropagation();
+      bar.appendChild(ta);
+    }
+    row.appendChild(bar);
+  }
+  row.onclick = e => { if(e.target.closest("a,button,textarea")) return; if(String(getSelection())) return; setCur(i, false); };
+  return row;
+}
+function redraw(i){ if(i < 0 || !els[i]) return; const el = blockEl(i); els[i].replaceWith(el); els[i] = el; }
+function renderAll(){
+  const main = $("main"); main.textContent = "";
+  els = blocks.map((b,i) => { const el = blockEl(i); main.appendChild(el); return el; });
+}
+function setCur(i, scroll){
+  if(i < 0 || i >= blocks.length || blocks[i].type === "hr") return;
+  const old = cur; cur = i; redraw(old); redraw(i);
+  if(scroll) els[i].scrollIntoView({block:"center", behavior:"smooth"});
+}
+function step(d){
+  let i = cur;
+  do { i += d; } while(i >= 0 && i < blocks.length && blocks[i].type === "hr");
+  if(i >= 0 && i < blocks.length) setCur(i, true);
+}
+function focusNote(i){ const ta = els[i] && els[i].querySelector("textarea"); if(ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
+function setMark(i, id){
+  if(i < 0) return;
+  if(marks[i]) marks[i].type = id; else marks[i] = {type:id, note:""};
+  sent = false; persist(); redraw(i); focusNote(i); summary();
+}
+function unmark(i){ if(marks[i]){ delete marks[i]; persist(); redraw(i); summary(); } }
+function persist(){ if(doc) store.set("rd:" + doc.id, JSON.stringify({marks, overall:$("overall").value})); }
+function dirty(){ return !sent && (Object.keys(marks).length > 0 || $("overall").value.trim() !== ""); }
+function summary(msg){
+  const k = Object.keys(marks).length;
+  $("status").textContent = msg || (k ? k + " marked" : "j / k move · mark keys shown on the current block · u unmark");
+}
+
+/* ---------- documents ---------- */
+async function api(path, body){
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : undefined);
+  if(!r.ok) throw new Error(path + " " + r.status);
+  return r.json();
+}
+async function refreshList(){
+  const list = await api("/api/docs"), sel = $("docs"); sel.textContent = "";
+  list.forEach(d => { const o = document.createElement("option"); o.value = d.id;
+    o.textContent = d.ts.slice(11) + " · " + (d.cwd || d.source) + " · " + d.preview.replace(/\s+/g," "); sel.appendChild(o); });
+  if(doc) sel.value = doc.id;
+}
+function show(d){
+  doc = d; blocks = parseBlocks(d.text); marks = {}; sent = false; pendingId = null;
+  $("banner").style.display = "none"; $("overall").value = "";
+  try { const s = JSON.parse(store.get("rd:" + d.id) || "null");
+    if(s){ Object.keys(s.marks||{}).forEach(k => { if(blocks[+k] && blocks[+k].type !== "hr") marks[+k] = s.marks[k]; }); $("overall").value = s.overall || ""; } } catch(e){}
+  cur = blocks.findIndex(b => b.type !== "hr");
+  renderAll(); window.scrollTo(0,0); summary(); refreshList().catch(()=>{});
+}
+async function load(id){ try { show(await api("/api/doc" + (id ? "?id=" + encodeURIComponent(id) : ""))); } catch(e){} }
+function arrived(id){
+  if(doc && id === doc.id) return;
+  if(dirty()){ pendingId = id; $("banner").style.display = "inline-block"; refreshList().catch(()=>{}); }
+  else load(id);
+}
+async function pasteText(text){
+  if(!text || !text.trim()) return;
+  try { const d = await api("/api/paste", {text}); pendingId = null; show(d); } catch(e){ summary("Paste failed"); }
+}
+
+/* ---------- prompt ---------- */
+function excerpt(i){
+  const c = els[i].querySelector(".c");
+  const t = (c.querySelector(".li > span:last-child") || c).innerText.replace(/\s+/g," ").trim();
+  return t.length > 80 ? t.slice(0,80) + "…" : t;
+}
+function compile(){
+  const out = [cfg.prompt_header, ""];
+  Object.keys(marks).map(Number).sort((a,b) => a-b).forEach(i => {
+    const m = marks[i];
+    out.push("[" + blocks[i].n + "] " + typeOf(m.type).label + ' — "' + excerpt(i) + '"');
+    if(m.note.trim()) out.push(m.note.trim());
+    out.push("");
+  });
+  const ov = $("overall").value.trim();
+  if(ov) out.push(cfg.overall_label + ": " + ov);
+  return out.join("\n").trim();
+}
+async function toClipboard(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch(e){}
+  const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch(e){}
+  ta.remove(); return ok;
+}
+async function copyPrompt(){
+  if(!doc) return;
+  if(!Object.keys(marks).length && !$("overall").value.trim()){ summary("Nothing marked yet"); return; }
+  const prompt = compile(), ok = await toClipboard(prompt);
+  const topic = $("topic").value.trim(); store.set("rd:topic", topic);
+  let where = "";
+  try {
+    const r = await api("/api/save", {
+      topic, source: doc.source + (doc.cwd ? " · " + doc.cwd.split("/").pop() : ""), prompt,
+      overall: $("overall").value,
+      blocks: blocks.filter(b => b.type !== "hr").map(source),
+      marks: Object.keys(marks).map(Number).sort((a,b) => a-b).map(i => ({n:blocks[i].n, label:typeOf(marks[i].type).label, note:marks[i].note}))
+    });
+    where = " · saved " + r.path.split("/").slice(-2).join("/");
+  } catch(e){ where = " · save failed"; }
+  sent = true;
+  summary((ok ? "Copied" : "Copy failed — select the prompt manually") + where);
+  if(pendingId) $("banner").style.display = "inline-block";
+}
+
+/* ---------- input ---------- */
+document.addEventListener("keydown", e => {
+  if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ e.preventDefault(); copyPrompt(); return; }
+  const inField = /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName);
+  if(e.key === "Escape" && inField){ e.target.blur(); return; }
+  if(inField || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !doc) return;
+  const c = e.code;
+  if(c === "KeyJ" || c === "ArrowDown"){ e.preventDefault(); step(1); return; }
+  if(c === "KeyK" || c === "ArrowUp"){ e.preventDefault(); step(-1); return; }
+  if(c === "KeyU" || c === "Backspace"){ e.preventDefault(); unmark(cur); return; }
+  if(c === "KeyO"){ e.preventDefault(); $("overall").focus(); return; }
+  if(c === "Enter"){ e.preventDefault(); focusNote(cur); return; }
+  const t = cfg.marks.find(t => t.key && c === "Key" + t.key.toUpperCase());
+  if(t){ e.preventDefault(); setMark(cur, t.id); }
+});
+document.addEventListener("paste", e => {
+  if(/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  const t = (e.clipboardData || window.clipboardData).getData("text");
+  if(t){ e.preventDefault(); pasteText(t); }
+});
+$("paste").onclick = async () => { try { pasteText(await navigator.clipboard.readText()); } catch(e){ summary("Clipboard blocked — press ⌘V instead"); } };
+$("copy").onclick = copyPrompt;
+$("banner").onclick = () => load(pendingId);
+$("docs").onchange = e => load(e.target.value);
+$("overall").oninput = () => { sent = false; persist(); };
+function setFont(px){ px = Math.max(13, Math.min(34, px)); document.documentElement.style.setProperty("--fs", px + "px"); store.set("rd:fs", String(px)); }
+const fontNow = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || 19;
+$("smaller").onclick = () => setFont(fontNow() - 1);
+$("bigger").onclick = () => setFont(fontNow() + 1);
+
+(async function init(){
+  const fs = parseFloat(store.get("rd:fs")); if(fs) setFont(fs);
+  $("topic").value = store.get("rd:topic") || "";
+  try { cfg = await api("/api/config"); } catch(e){}
+  (cfg.topics || []).forEach(t => { const o = document.createElement("option"); o.value = t; $("topics").appendChild(o); });
+  await load("");
+  const es = new EventSource("/events");
+  es.onmessage = e => arrived(e.data);
+})();
+</script>
+</body>
+</html>
