@@ -69,8 +69,12 @@ overall word to add to the overall comment. It uses the browser's speech
 recognition (Safari and Chrome), in the language set by `speech_lang`. Mark
 names are whatever labels your config gives them, so they can be in any language.
 
-If a new response arrives while you have unsent marks, the page keeps your
-place and shows a button to load it.
+Responses from the same session stack on one page, oldest first, until you
+send feedback; the next response then starts a fresh page ("Show earlier
+response" brings the previous one back). A turn that wrote several pieces of
+text arrives as one response. The list at the top has one row per session,
+named by the session's title. If something arrives while you have unsent
+marks, the page keeps your place and shows a button.
 
 The prompt looks like this:
 

@@ -43,6 +43,8 @@ DEFAULTS = {
     "speech_lang": "",
     "default_mark": "comment",
     "overall_word": "overall",
+    # Extra folders a hook's transcript_path may point into (besides ~/.claude).
+    "transcript_roots": [],
 }
 
 
@@ -59,12 +61,13 @@ def load_config():
 
 CFG = load_config()
 DOCS = deque(maxlen=int(CFG["keep"]))
+SESS = {}  # session id -> {"last": (uuid, block index), "final": text, "title": str}
 LOCK = threading.Lock()
 LISTENERS = []
 COUNTER = [0]
 
 
-def add_doc(text, source, cwd="", session=""):
+def add_doc(text, source, cwd="", session="", title=""):
     text = (text or "").strip()
     if not text:
         return None
@@ -78,6 +81,7 @@ def add_doc(text, source, cwd="", session=""):
             "source": source,
             "cwd": cwd,
             "session": session,
+            "title": title,
             "text": text,
         }
         DOCS.append(doc)
@@ -87,34 +91,84 @@ def add_doc(text, source, cwd="", session=""):
     return doc
 
 
-def last_text_from_transcript(path):
-    """Fallback when the hook input has no last_assistant_message."""
+def read_rows(path, tail=3000000):
+    """Parsed lines from the end of a transcript, or None if it may not be read."""
     try:
         p = Path(path).expanduser().resolve()
-        if Path("~/.claude").expanduser().resolve() not in p.parents:
-            return ""
+        roots = [Path("~/.claude").expanduser().resolve()]
+        roots += [Path(r).expanduser().resolve() for r in CFG.get("transcript_roots") or []]
+        if not any(r in p.parents for r in roots):
+            return None
         with open(p, "rb") as f:
             f.seek(0, 2)
             size = f.tell()
-            f.seek(max(0, size - 400000))
+            f.seek(max(0, size - tail))
             lines = f.read().decode("utf-8", "ignore").splitlines()
     except OSError:
-        return ""
-    for line in reversed(lines):
+        return None
+    rows = []
+    for line in lines:
         try:
-            d = json.loads(line)
+            rows.append(json.loads(line))
         except ValueError:
-            continue
+            pass
+    return rows
+
+
+def assistant_texts(rows):
+    out = []
+    for d in rows:
         if d.get("type") != "assistant" or d.get("isSidechain"):
             continue
         content = (d.get("message") or {}).get("content") or []
-        if isinstance(content, list):
-            text = "\n\n".join(
-                b.get("text", "") for b in content if b.get("type") == "text"
-            ).strip()
-            if text:
-                return text
-    return ""
+        if not isinstance(content, list):
+            continue
+        for k, b in enumerate(content):
+            if b.get("type") == "text" and (b.get("text") or "").strip():
+                out.append(((d.get("uuid"), k), b["text"].strip()))
+    return out
+
+
+def from_hook(body):
+    """Turn one Stop hook call into a document.
+
+    A turn can hold several pieces of text (a note before a tool call, the
+    final answer). The hook only hands over the last one, so everything written
+    since the previous hook call is collected from the transcript.
+    """
+    session = body.get("session_id") or ""
+    final = body.get("last_assistant_message")
+    final = final.strip() if isinstance(final, str) else ""
+    path = body.get("transcript_path") or ""
+    texts, rows = [], None
+    deadline = time.time() + 1.5
+    while path:
+        rows = read_rows(path)
+        if rows is None:
+            break
+        texts = assistant_texts(rows)
+        if not final or (texts and texts[-1][1] == final) or time.time() > deadline:
+            break
+        time.sleep(0.25)  # the file can lag behind the turn that just ended
+    with LOCK:
+        st = SESS.setdefault(session, {})
+        keys = [k for k, _ in texts]
+        parts = [t for _, t in texts[keys.index(st["last"]) + 1:]] if st.get("last") in keys else []
+        if parts and parts[0] == st.get("final"):
+            parts = parts[1:]
+        if final and (not parts or parts[-1] != final):
+            parts.append(final)
+        if not parts and texts and not final:
+            parts = [texts[-1][1]]
+        if texts:
+            st["last"] = texts[-1][0]
+        if parts:
+            st["final"] = parts[-1]
+        for d in rows or []:
+            if d.get("type") == "custom-title" and d.get("customTitle"):
+                st["title"] = d["customTitle"]
+        title = st.get("title", "")
+    add_doc("\n\n---\n\n".join(parts), "claude-code", body.get("cwd") or "", session, title)
 
 
 def safe_name(s, fallback):
@@ -207,8 +261,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/docs":
             with LOCK:
                 items = [
-                    {"id": d["id"], "ts": d["ts"], "source": d["source"],
-                     "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70]}
+                    {"id": d["id"], "ts": d["ts"], "source": d["source"], "session": d["session"],
+                     "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70]}
                     for d in reversed(DOCS)
                 ]
             return self.send(200, items)
@@ -254,10 +308,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad json"})
         path = urlparse(self.path).path
         if path == "/hook":
-            text = body.get("last_assistant_message") or ""
-            if not isinstance(text, str) or not text.strip():
-                text = last_text_from_transcript(body.get("transcript_path") or "")
-            add_doc(text, "claude-code", body.get("cwd") or "", body.get("session_id") or "")
+            threading.Thread(target=from_hook, args=(body,), daemon=True).start()
             return self.send(200, b"")
         if path == "/api/paste":
             doc = add_doc(body.get("text"), "paste")

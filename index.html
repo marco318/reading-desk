@@ -47,6 +47,9 @@ main{max-width:46em;margin:0 auto;padding:1em .6em}
 .c th{background:var(--card)}
 .c a{color:var(--accent)}
 .hr{padding:0 1em}.hr hr{border:0;border-top:1px solid var(--line);margin:.8em 0}
+.sep{display:flex;align-items:center;gap:.8em;margin:1.6em 0 .6em;color:var(--muted);font-size:13px}
+.sep::before,.sep::after{content:"";flex:1;border-top:2px solid var(--line)}
+#earlier{display:block;margin:0 auto 1em;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:.2em 1em;cursor:pointer}
 .mk{grid-column:2;display:flex;flex-wrap:wrap;gap:.35em;align-items:center;margin:.25em 0 .35em;font-size:14px}
 .mk button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:.12em .7em}
 .mk button.on{background:var(--mc);border-color:var(--mc);color:#fff}
@@ -89,7 +92,8 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 };
 let cfg = {marks:[], prompt_header:"", overall_label:"Overall", topics:[], speech_lang:"", default_mark:"comment", overall_word:"overall"};
-let doc = null, blocks = [], els = [], cur = -1, marks = {}, sent = false, pendingId = null;
+let doc = null, stack = [], docList = [], blocks = [], els = [], cur = -1, marks = {}, sent = false, pendingId = null, bannerGoto = -1;
+const skip = b => b.type === "hr" || b.type === "sep";
 
 /* ---------- markdown → blocks ---------- */
 function parseBlocks(md){
@@ -121,7 +125,6 @@ function parseBlocks(md){
     para.push(s); i++;
   }
   flush();
-  let n = 0; out.forEach(b => { if(b.type !== "hr") b.n = ++n; });
   return out;
 }
 function source(b){
@@ -163,6 +166,7 @@ const colorOf = id => { const k = cfg.marks.findIndex(t => t.id === id); return 
 function blockEl(i){
   const b = blocks[i], row = document.createElement("div");
   if(b.type === "hr"){ row.className = "hr"; row.innerHTML = "<hr>"; return row; }
+  if(b.type === "sep"){ row.className = "sep"; row.textContent = b.raw; return row; }
   const m = marks[i];
   row.className = "b" + (i === cur ? " cur" : "") + (m ? " marked" : "");
   row.dataset.i = i;
@@ -196,16 +200,18 @@ function blockEl(i){
 function redraw(i){ if(i < 0 || !els[i]) return; const el = blockEl(i); els[i].replaceWith(el); els[i] = el; }
 function renderAll(){
   const main = $("main"); main.textContent = "";
+  if(earlierDoc()){ const bt = document.createElement("button"); bt.id = "earlier"; bt.textContent = "Show earlier response";
+    bt.onclick = showEarlier; main.appendChild(bt); }
   els = blocks.map((b,i) => { const el = blockEl(i); main.appendChild(el); return el; });
 }
 function setCur(i, scroll){
-  if(i < 0 || i >= blocks.length || blocks[i].type === "hr") return;
+  if(i < 0 || i >= blocks.length || skip(blocks[i])) return;
   const old = cur; cur = i; redraw(old); redraw(i);
   if(scroll) els[i].scrollIntoView({block:"center", behavior:"smooth"});
 }
 function step(d){
   let i = cur;
-  do { i += d; } while(i >= 0 && i < blocks.length && blocks[i].type === "hr");
+  do { i += d; } while(i >= 0 && i < blocks.length && skip(blocks[i]));
   if(i >= 0 && i < blocks.length) setCur(i, true);
 }
 function focusNote(i){ const ta = els[i] && els[i].querySelector("textarea"); if(ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
@@ -215,7 +221,12 @@ function setMark(i, id, noFocus){
   sent = false; persist(); redraw(i); if(!noFocus) focusNote(i); summary();
 }
 function unmark(i){ if(marks[i]){ delete marks[i]; persist(); redraw(i); summary(); } }
-function persist(){ if(doc) store.set("rd:" + doc.id, JSON.stringify({marks, overall:$("overall").value})); }
+function persist(){
+  if(!doc) return;
+  stack.forEach((d,k) => { const m = {};
+    blocks.forEach((b,i) => { if(b.doc === k && marks[i]) m[b.li] = marks[i]; });
+    store.set("rd:" + d.id, JSON.stringify({marks:m, overall: k === stack.length-1 ? $("overall").value : ""})); });
+}
 function dirty(){ return !sent && (Object.keys(marks).length > 0 || $("overall").value.trim() !== ""); }
 function summary(msg){
   const k = Object.keys(marks).length;
@@ -228,25 +239,66 @@ async function api(path, body){
   if(!r.ok) throw new Error(path + " " + r.status);
   return r.json();
 }
+const nameOf = d => d.title || d.cwd || d.source;
 async function refreshList(){
-  const list = await api("/api/docs"), sel = $("docs"); sel.textContent = "";
-  list.forEach(d => { const o = document.createElement("option"); o.value = d.id;
-    o.textContent = d.ts.slice(11) + " · " + (d.cwd || d.source) + " · " + d.preview.replace(/\s+/g," "); sel.appendChild(o); });
-  if(doc) sel.value = doc.id;
+  docList = await api("/api/docs");
+  const sel = $("docs"), seen = new Set(); sel.textContent = "";
+  docList.forEach(d => {                       // one row per session, newest first
+    const key = d.session || d.id; if(seen.has(key)) return; seen.add(key);
+    const o = document.createElement("option"); o.value = d.id;
+    o.textContent = d.ts.slice(11) + " · " + nameOf(d) + " · " + d.preview.replace(/\s+/g," "); sel.appendChild(o); });
+  if(doc){ const mine = docList.find(d => (d.session || d.id) === (doc.session || doc.id)); if(mine) sel.value = mine.id; }
 }
+function earlierDoc(){
+  if(!stack.length || !stack[0].session) return null;
+  const i = docList.findIndex(d => d.id === stack[0].id);
+  return i < 0 ? null : docList.slice(i+1).find(d => d.session === stack[0].session) || null;
+}
+async function showEarlier(){
+  const e = earlierDoc(); if(!e) return;
+  try { const d = await api("/api/doc?id=" + encodeURIComponent(e.id)); persist(); stack.unshift(d); build(); renderAll(); window.scrollTo(0,0); summary(); } catch(err){}
+}
+function build(){
+  doc = stack[stack.length-1]; blocks = []; marks = {};
+  let n = 0, overall = "";
+  stack.forEach((d,k) => {
+    if(k > 0) blocks.push({type:"sep", raw:d.ts.slice(11)});
+    let saved = null; try { saved = JSON.parse(store.get("rd:" + d.id) || "null"); } catch(e){}
+    parseBlocks(d.text).forEach((b,li) => {
+      b.doc = k; b.li = li; if(!skip(b)) b.n = ++n;
+      if(saved && saved.marks && saved.marks[li] && !skip(b)) marks[blocks.length] = saved.marks[li];
+      blocks.push(b);
+    });
+    if(k === stack.length-1 && saved) overall = saved.overall || "";
+  });
+  $("overall").value = overall;
+  if(cur < 0 || cur >= blocks.length || skip(blocks[cur])) cur = blocks.findIndex(b => !skip(b));
+}
+function firstOf(k){ return blocks.findIndex(b => b.doc === k && !skip(b)); }
 function show(d){
-  doc = d; blocks = parseBlocks(d.text); marks = {}; sent = false; pendingId = null;
-  $("banner").style.display = "none"; $("overall").value = "";
-  try { const s = JSON.parse(store.get("rd:" + d.id) || "null");
-    if(s){ Object.keys(s.marks||{}).forEach(k => { if(blocks[+k] && blocks[+k].type !== "hr") marks[+k] = s.marks[k]; }); $("overall").value = s.overall || ""; } } catch(e){}
-  cur = blocks.findIndex(b => b.type !== "hr");
-  renderAll(); window.scrollTo(0,0); summary(); refreshList().catch(()=>{});
+  stack = [d]; sent = false; pendingId = null; bannerGoto = -1; cur = -1;
+  $("banner").style.display = "none";
+  build(); renderAll(); window.scrollTo(0,0); summary();
+  refreshList().then(() => { if(earlierDoc() && !$("earlier")) renderAll(); }).catch(()=>{});
 }
 async function load(id){ try { show(await api("/api/doc" + (id ? "?id=" + encodeURIComponent(id) : ""))); } catch(e){} }
-function arrived(id){
-  if(doc && id === doc.id) return;
-  if(dirty()){ pendingId = id; $("banner").style.display = "inline-block"; refreshList().catch(()=>{}); }
-  else load(id);
+async function arrived(id){
+  if(stack.some(d => d.id === id)) return;
+  let d; try { d = await api("/api/doc?id=" + encodeURIComponent(id)); } catch(e){ return; }
+  const same = doc && d.session && d.session === doc.session;
+  if(same && !sent){                            // same conversation, feedback not sent yet: add below
+    const busy = dirty(); persist(); stack.push(d);
+    if(!busy) while(stack.length > 3) stack.shift();
+    const keep = busy ? blocks[cur] : null;
+    build(); if(keep){ const i = blocks.findIndex(b => b.doc === stack.length-1-(stack.length-1-keep.doc) && b.li === keep.li); if(i >= 0) cur = i; }
+    renderAll(); summary(); refreshList().catch(()=>{});
+    const first = firstOf(stack.length-1);
+    if(busy){ bannerGoto = first; pendingId = null; $("banner").textContent = "New response below ↓"; $("banner").style.display = "inline-block"; }
+    else { cur = -1; setCur(first, false); els[first].scrollIntoView({block:"start"}); window.scrollBy(0,-90); }
+    return;
+  }
+  if(dirty()){ pendingId = id; bannerGoto = -1; $("banner").textContent = "New response — load"; $("banner").style.display = "inline-block"; refreshList().catch(()=>{}); }
+  else show(d);
 }
 async function pasteText(text){
   if(!text || !text.trim()) return;
@@ -286,9 +338,9 @@ async function copyPrompt(){
   let where = "";
   try {
     const r = await api("/api/save", {
-      topic, source: doc.source + (doc.cwd ? " · " + doc.cwd.split("/").pop() : ""), prompt,
+      topic, source: doc.source + " · " + (doc.title || (doc.cwd || "").split("/").pop()), prompt,
       overall: $("overall").value,
-      blocks: blocks.filter(b => b.type !== "hr").map(source),
+      blocks: blocks.filter(b => !skip(b)).map(source),
       marks: Object.keys(marks).map(Number).sort((a,b) => a-b).map(i => ({n:blocks[i].n, label:typeOf(marks[i].type).label, note:marks[i].note}))
     });
     where = " · saved " + r.path.split("/").slice(-2).join("/");
@@ -397,7 +449,10 @@ document.addEventListener("paste", e => {
 $("paste").onclick = async () => { try { pasteText(await navigator.clipboard.readText()); } catch(e){ summary("Clipboard blocked — press ⌘V instead"); } };
 $("copy").onclick = copyPrompt;
 $("mic").onclick = micToggle;
-$("banner").onclick = () => load(pendingId);
+$("banner").onclick = () => {
+  if(bannerGoto >= 0 && els[bannerGoto]){ els[bannerGoto].scrollIntoView({block:"start"}); window.scrollBy(0,-90); bannerGoto = -1; $("banner").style.display = "none"; }
+  else if(pendingId) load(pendingId);
+};
 $("docs").onchange = e => load(e.target.value);
 $("overall").oninput = () => { sent = false; persist(); };
 function setFont(px){ px = Math.max(13, Math.min(34, px)); document.documentElement.style.setProperty("--fs", px + "px"); store.set("rd:fs", String(px)); }
