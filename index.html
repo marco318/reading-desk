@@ -57,6 +57,11 @@ footer .row{max-width:46em;margin:0 auto;display:flex;gap:.6em;align-items:cente
 footer .row+.row{margin-top:.4em}
 #status{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #copy{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;white-space:nowrap}
+#mic{font-size:16px;font-weight:600;white-space:nowrap;padding:.45em .9em}
+#mic.on{background:var(--m0);border-color:var(--m0);color:#fff;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+#heard{display:none;max-width:46em;margin:0 auto .4em;padding:.4em .7em;border-radius:6px;background:var(--cur);font-size:16px;min-height:2.2em}
+#heard b{color:var(--m0)}
 </style>
 </head>
 <body>
@@ -71,8 +76,9 @@ footer .row+.row{margin-top:.4em}
 </header>
 <main id="main"><div id="empty">Waiting for a response.<br>Finish a turn in Claude Code, or paste one with ⌘V.</div></main>
 <footer>
+  <div id="heard"></div>
   <div class="row"><textarea id="overall" rows="2" placeholder="Overall comment (o)"></textarea></div>
-  <div class="row"><span id="status">j / k move · mark keys shown on the current block · u unmark</span>
+  <div class="row"><button id="mic" title="Speak your marks: say a block number, a mark name, then your note">🎙 Voice (v)</button><span id="status">j / k move · mark keys shown on the current block · u unmark</span>
     <button id="copy">Copy prompt ⌘↵</button></div>
 </footer>
 <script>
@@ -82,7 +88,7 @@ const store = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 };
-let cfg = {marks:[], prompt_header:"", overall_label:"Overall", topics:[]};
+let cfg = {marks:[], prompt_header:"", overall_label:"Overall", topics:[], speech_lang:"", default_mark:"comment", overall_word:"overall"};
 let doc = null, blocks = [], els = [], cur = -1, marks = {}, sent = false, pendingId = null;
 
 /* ---------- markdown → blocks ---------- */
@@ -203,10 +209,10 @@ function step(d){
   if(i >= 0 && i < blocks.length) setCur(i, true);
 }
 function focusNote(i){ const ta = els[i] && els[i].querySelector("textarea"); if(ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
-function setMark(i, id){
+function setMark(i, id, noFocus){
   if(i < 0) return;
   if(marks[i]) marks[i].type = id; else marks[i] = {type:id, note:""};
-  sent = false; persist(); redraw(i); focusNote(i); summary();
+  sent = false; persist(); redraw(i); if(!noFocus) focusNote(i); summary();
 }
 function unmark(i){ if(marks[i]){ delete marks[i]; persist(); redraw(i); summary(); } }
 function persist(){ if(doc) store.set("rd:" + doc.id, JSON.stringify({marks, overall:$("overall").value})); }
@@ -292,6 +298,81 @@ async function copyPrompt(){
   if(pendingId) $("banner").style.display = "inline-block";
 }
 
+/* ---------- voice ---------- */
+// Spoken form: "<number>번 <mark name> <note>" / "block 3 disagree <note>".
+// Every part is optional; text with no number goes to the current block.
+const SINO = {"일":1,"이":2,"삼":3,"사":4,"오":5,"육":6,"칠":7,"팔":8,"구":9};
+const NATIVE = {"두":2,"세":3,"네":4,"다섯":5,"여섯":6,"일곱":7,"여덟":8,"아홉":9,"열":10};
+function leadingNumber(t){
+  let m = /^(?:block|number|paragraph)\s*(\d+)[\s,.:]*/i.exec(t) || /^(\d+)\s*번[\s,.:]*/.exec(t);
+  if(m) return {n:+m[1], rest:t.slice(m[0].length)};
+  m = /^([일이삼사오육칠팔구])?십([일이삼사오육칠팔구])?\s*번[\s,.:]*/.exec(t);
+  if(m) return {n:(m[1] ? SINO[m[1]] : 1)*10 + (m[2] ? SINO[m[2]] : 0), rest:t.slice(m[0].length)};
+  m = /^([일삼사오육칠팔구])\s*번[\s,.:]*/.exec(t);          // "이번" is left alone: it usually means "this time"
+  if(m) return {n:SINO[m[1]], rest:t.slice(m[0].length)};
+  m = /^(두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번[\s,.:]*/.exec(t);  // "한번" is left alone too
+  if(m) return {n:NATIVE[m[1]], rest:t.slice(m[0].length)};
+  return null;
+}
+function parseVoice(text){
+  let t = text.trim(), n = null, type = null, overall = false;
+  const ow = (cfg.overall_word || "").toLowerCase();
+  if(ow && t.toLowerCase().startsWith(ow)){ overall = true; t = t.slice(ow.length).replace(/^[\s,.:]+/,""); }
+  else { const ln = leadingNumber(t); if(ln){ n = ln.n; t = ln.rest; } }
+  if(!overall){
+    const hit = cfg.marks.slice().sort((a,b) => b.label.length - a.label.length)
+      .find(m => t.toLowerCase().startsWith(m.label.toLowerCase()));
+    if(hit){ type = hit.id; t = t.slice(hit.label.length).replace(/^[\s,.:]+/,""); }
+  }
+  return {n, type, overall, rest:t.trim()};
+}
+let voiceOverall = false;
+function applyVoice(text){
+  const v = parseVoice(text);
+  if(!doc || (!v.rest && v.n === null && !v.type && !v.overall)) return;
+  if(v.overall) voiceOverall = true;
+  if(v.n !== null){
+    const i = blocks.findIndex(b => b.n === v.n);
+    if(i < 0){ heard("<b>No block " + v.n + "</b>"); return; }
+    voiceOverall = false; setCur(i, true);
+  }
+  if(voiceOverall){
+    if(v.rest){ const o = $("overall"); o.value = (o.value.trim() ? o.value.trim() + " " : "") + v.rest; sent = false; persist(); }
+    return;
+  }
+  if(cur < 0) return;
+  if(v.type) setMark(cur, v.type, true);
+  if(v.rest){
+    if(!marks[cur]) setMark(cur, cfg.default_mark || (cfg.marks[0] || {}).id || "comment", true);
+    const m = marks[cur]; m.note = (m.note.trim() ? m.note.trim() + " " : "") + v.rest;
+    sent = false; persist(); redraw(cur); summary();
+  }
+}
+function heard(html){ const h = $("heard"); h.style.display = "block"; h.innerHTML = html; }
+let rec = null, micOn = false;
+function micStop(){ micOn = false; if(rec){ try { rec.stop(); } catch(e){} } $("mic").classList.remove("on"); $("mic").textContent = "🎙 Voice (v)"; $("heard").style.display = "none"; }
+function micStart(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ summary("This browser has no speech recognition"); return; }
+  rec = new SR(); rec.continuous = true; rec.interimResults = true;
+  if(cfg.speech_lang) rec.lang = cfg.speech_lang;
+  rec.onresult = e => {
+    let interim = "";
+    for(let k = e.resultIndex; k < e.results.length; k++){
+      const r = e.results[k], t = r[0].transcript;
+      if(r.isFinal){ applyVoice(t); heard(esc(t)); } else interim += t;
+    }
+    if(interim){ const v = parseVoice(interim);
+      heard((v.overall ? "<b>" + esc(cfg.overall_label) + "</b> " : v.n !== null ? "<b>[" + v.n + "]</b> " : "") + (v.type ? "<b>" + esc(typeOf(v.type).label) + "</b> " : "") + esc(v.rest)); }
+  };
+  rec.onerror = e => { if(e.error === "not-allowed" || e.error === "service-not-allowed"){ micStop(); summary("Microphone or speech recognition was not allowed"); } };
+  rec.onend = () => { if(micOn){ try { rec.start(); } catch(e){} } };
+  try { rec.start(); } catch(e){ summary("Could not start voice input"); return; }
+  micOn = true; voiceOverall = false;
+  $("mic").classList.add("on"); $("mic").textContent = "● Listening (v to stop)"; heard("…");
+}
+function micToggle(){ micOn ? micStop() : micStart(); }
+
 /* ---------- input ---------- */
 document.addEventListener("keydown", e => {
   if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ e.preventDefault(); copyPrompt(); return; }
@@ -303,6 +384,7 @@ document.addEventListener("keydown", e => {
   if(c === "KeyK" || c === "ArrowUp"){ e.preventDefault(); step(-1); return; }
   if(c === "KeyU" || c === "Backspace"){ e.preventDefault(); unmark(cur); return; }
   if(c === "KeyO"){ e.preventDefault(); $("overall").focus(); return; }
+  if(c === "KeyV"){ e.preventDefault(); micToggle(); return; }
   if(c === "Enter"){ e.preventDefault(); focusNote(cur); return; }
   const t = cfg.marks.find(t => t.key && c === "Key" + t.key.toUpperCase());
   if(t){ e.preventDefault(); setMark(cur, t.id); }
@@ -314,6 +396,7 @@ document.addEventListener("paste", e => {
 });
 $("paste").onclick = async () => { try { pasteText(await navigator.clipboard.readText()); } catch(e){ summary("Clipboard blocked — press ⌘V instead"); } };
 $("copy").onclick = copyPrompt;
+$("mic").onclick = micToggle;
 $("banner").onclick = () => load(pendingId);
 $("docs").onchange = e => load(e.target.value);
 $("overall").oninput = () => { sent = false; persist(); };

@@ -53,11 +53,22 @@ server is not running.
 | `d` `q` `a` `e` | Mark the block: Disagree, Question, Agree, Explain more |
 | `Enter` | Edit the note on the current block |
 | `u` | Remove the mark |
+| `c` | Mark as a plain comment |
 | `o` | Overall comment |
+| `v` | Voice on / off |
 | `Esc` | Leave a text field |
 | `⌘Enter` | Copy the prompt and save the record |
 
-Clicking works too. Notes are plain text fields, so system dictation works in them.
+Clicking works too.
+
+**Voice.** Press `v` or the Voice button and speak: a block number, a mark name,
+then your note, for example "block 3 disagree, floating-rate bonds behave
+differently". The page jumps to the block, marks it, and writes the note as you
+talk. Leave out the number to keep adding to the current block; start with the
+overall word to add to the overall comment. It uses the browser's speech
+recognition (Safari and Chrome), in the language set by `speech_lang`. Mark
+names are whatever labels your config gives them, so they can be in any language.
+
 If a new response arrives while you have unsent marks, the page keeps your
 place and shows a button to load it.
 
@@ -86,7 +97,7 @@ Nothing is sent anywhere. Recent responses are held in memory and are gone when
 the server stops; saved records are the files in `data_dir`.
 
 Not built yet: sending the prompt straight back to a Claude Code session,
-marking by voice, showing what changed between two responses.
+sending by voice, showing what changed between two responses.
 
 ## Credit
 

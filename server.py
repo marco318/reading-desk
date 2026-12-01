@@ -35,7 +35,14 @@ DEFAULTS = {
         {"key": "q", "id": "question", "label": "Question"},
         {"key": "a", "id": "agree", "label": "Agree"},
         {"key": "e", "id": "expand", "label": "Explain more"},
+        {"key": "c", "id": "comment", "label": "Comment"},
     ],
+    # Voice: language for speech recognition ("" = browser default), the mark
+    # used when you speak a note without naming a mark, and the word that
+    # switches dictation to the overall comment.
+    "speech_lang": "",
+    "default_mark": "comment",
+    "overall_word": "overall",
 }
 
 
@@ -192,6 +199,9 @@ class Handler(BaseHTTPRequestHandler):
                 "marks": CFG["marks"],
                 "prompt_header": CFG["prompt_header"],
                 "overall_label": CFG["overall_label"],
+                "speech_lang": CFG["speech_lang"],
+                "default_mark": CFG["default_mark"],
+                "overall_word": CFG["overall_word"],
                 "topics": topics(),
             })
         if u.path == "/api/docs":
