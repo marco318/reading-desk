@@ -45,6 +45,11 @@ server is not running.
 }
 ```
 
+The hook covers every Claude Code session on the machine. When the server
+starts, it also loads the last answer of each session active in the past 12
+hours (`recent_hours`, `recent_max` in the config; 0 turns it off), so the list
+at the top has one row per session right away.
+
 ## Use
 
 | Key | Action |

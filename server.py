@@ -45,6 +45,10 @@ DEFAULTS = {
     "overall_word": "overall",
     # Extra folders a hook's transcript_path may point into (besides ~/.claude).
     "transcript_roots": [],
+    # On start, load the last answer of sessions active in the past N hours
+    # (0 = off), so the list is not empty after a restart.
+    "recent_hours": 12,
+    "recent_max": 10,
 }
 
 
@@ -67,7 +71,7 @@ LISTENERS = []
 COUNTER = [0]
 
 
-def add_doc(text, source, cwd="", session="", title=""):
+def add_doc(text, source, cwd="", session="", title="", ts=None):
     text = (text or "").strip()
     if not text:
         return None
@@ -77,7 +81,7 @@ def add_doc(text, source, cwd="", session="", title=""):
         COUNTER[0] += 1
         doc = {
             "id": "%d-%d" % (int(time.time()), COUNTER[0]),
-            "ts": time.strftime("%Y-%m-%d %H:%M"),
+            "ts": time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)),
             "source": source,
             "cwd": cwd,
             "session": session,
@@ -169,6 +173,36 @@ def from_hook(body):
                 st["title"] = d["customTitle"]
         title = st.get("title", "")
     add_doc("\n\n---\n\n".join(parts), "claude-code", body.get("cwd") or "", session, title)
+
+
+def real_prompt(d):
+    if d.get("type") != "user" or d.get("isSidechain") or d.get("isMeta"):
+        return False
+    c = (d.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return True
+    return isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "text" for b in c)
+
+
+def load_recent():
+    """Show the last answer of each recently active Claude Code session."""
+    hours, root = float(CFG.get("recent_hours") or 0), Path("~/.claude/projects").expanduser()
+    if hours <= 0 or not root.is_dir():
+        return
+    cutoff = time.time() - hours * 3600
+    files = [(f.stat().st_mtime, f) for f in root.glob("*/*.jsonl")]
+    files = sorted(x for x in files if x[0] >= cutoff)[-int(CFG.get("recent_max") or 10):]
+    for mtime, f in files:
+        rows = read_rows(f) or []
+        starts = [i for i, d in enumerate(rows) if real_prompt(d)]
+        texts = assistant_texts(rows[starts[-1]:] if starts else rows)
+        if not texts:
+            continue
+        title = next((d["customTitle"] for d in reversed(rows)
+                      if d.get("type") == "custom-title" and d.get("customTitle")), "")
+        cwd = next((d["cwd"] for d in reversed(rows) if d.get("cwd")), "")
+        SESS[f.stem] = {"last": texts[-1][0], "final": texts[-1][1], "title": title}
+        add_doc("\n\n---\n\n".join(t for _, t in texts), "claude-code", cwd, f.stem, title, mtime)
 
 
 def safe_name(s, fallback):
@@ -325,6 +359,7 @@ def main():
     port = int(os.environ.get("READING_DESK_PORT") or os.environ.get("PORT") or CFG["port"])
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
+    load_recent()
     print("reading-desk on http://127.0.0.1:%d  (notes: %s)" % (port, CFG["data_dir"]))
     try:
         srv.serve_forever()

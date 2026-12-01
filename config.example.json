@@ -33,5 +33,7 @@
   ],
   "speech_lang": "",
   "default_mark": "comment",
-  "overall_word": "overall"
+  "overall_word": "overall",
+  "recent_hours": 12,
+  "recent_max": 10
 }
