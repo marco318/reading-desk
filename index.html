@@ -358,7 +358,7 @@ async function copyPrompt(){
     where = " · saved " + r.path.split("/").slice(-2).join("/");
   } catch(e){ where = " · save failed"; }
   sent = true;
-  summary((ok ? "Copied" : "Copy failed — select the prompt manually") + where);
+  summary((ok ? "Copied — paste into: " + nameOf(doc).split("/").pop() : "Copy failed — select the prompt manually") + where);
   if(pendingId) $("banner").style.display = "inline-block";
 }
 
