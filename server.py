@@ -489,7 +489,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("READING_DESK_PORT") or os.environ.get("PORT") or CFG["port"])
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        raise SystemExit("Port %d is in use: reading-desk is probably already running in another "
+                         "terminal. Stop that one first (Ctrl+C there)." % port)
     srv.daemon_threads = True
     load_recent()
     print("reading-desk on http://127.0.0.1:%d  (notes: %s)" % (port, CFG["data_dir"]))
