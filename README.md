@@ -1,7 +1,8 @@
 # reading-desk
 
-A second screen that shows each finished LLM response whole, so you read it
-instead of scrolling through it.
+Two things that made long LLM answers easier for me to read: four lines of
+rules for how the answer is written, and a second screen that shows each
+finished response whole.
 
 ![The same answer in a chat app and on reading-desk](docs/compare.png)
 
@@ -31,23 +32,43 @@ removed most of it.
 | Reply from this screen straight into the session | Worked, but the original app never saw those turns, and a headless run cannot ask for permissions. Fixing that meant rebuilding the app. Switched off. |
 | Show each finished response across the whole screen, in columns | Kept. This is the tool now. |
 
-Two things I learned:
+What I learned from the sending attempt: **receiving output is cheap; sending
+input is not.** One hook is enough to show every response somewhere else. The
+moment you also send from there, you own history, permissions and tools: you
+are writing a second client.
 
-1. **Receiving output is cheap; sending input is not.** One hook is enough to
-   show every response somewhere else. The moment you also send from there, you
-   own history, permissions and tools: you are writing a second client.
-2. **The discomfort was in the writing more than in the screen.** Books and
-   slides are easy to read because of work the author did: one idea per unit, a
-   title that states the point, structure visible before detail. Four lines of
-   instructions to the model did more than the interface:
+## The rules did more than the screen
 
-   ```text
-   For any answer longer than a couple of paragraphs:
-   - First line: the conclusion, in one or two sentences.
-   - One idea per section. Each heading is a full sentence that states the claim.
-   - Keep each section short enough to fit on one screen.
-   - Match form to content: a table for comparisons, a numbered list for steps.
-   ```
+Halfway through the day I asked why books and lecture slides are comfortable
+to read when chat answers are not. The answer was not their shape. It was work
+the author had done before I arrived:
+
+- **One idea per unit.** A slide or a section holds one claim. A chat answer
+  runs on, and the reader has to find where each thought ends.
+- **The title is the conclusion.** Read only the headings and you still get
+  the argument.
+- **Structure shows before detail.** You know how much there is and where you
+  are.
+- **Form follows content.** Comparisons are tables, steps are numbered.
+
+A screen cannot add any of this to text that was written without it. So I put
+it in the model's standing instructions (for Claude Code, `CLAUDE.md`):
+
+```text
+For any answer longer than a couple of paragraphs:
+- First line: the conclusion, in one or two sentences.
+- One idea per section. Each heading is a full sentence that states the claim.
+- Keep each section short enough to fit on one screen.
+- Match form to content: a table for comparisons, a numbered list for steps.
+```
+
+This changed my reading more than any interface feature, and it works in the
+ordinary chat window too. The screen is the second half: once answers are
+built from short titled sections, laying them out side by side lets you see the
+whole argument at once. The answer in the screenshots is written under these
+rules.
+
+If you take one thing from this repo, take the five lines above.
 
 ## How it works
 
