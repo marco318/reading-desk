@@ -24,7 +24,7 @@ header input{width:10em}
 header select,header input,header button,footer button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em}
 header button,footer button,.mk button{cursor:pointer}
 #banner{display:none;background:var(--accent);color:#fff;border:0}
-main{max-width:46em;margin:0 auto;padding:1em .6em}
+main{max-width:1100px;margin:0 auto;padding:1em .6em}
 #empty{color:var(--muted);text-align:center;padding:5em 1em}
 .b{display:grid;grid-template-columns:2.4em minmax(0,1fr);column-gap:.5em;padding:.2em .5em .2em .3em;
   border-left:4px solid transparent;border-radius:5px;cursor:pointer}
@@ -56,14 +56,14 @@ main{max-width:46em;margin:0 auto;padding:1em .6em}
 .mk kbd{font:inherit;opacity:.55;margin-left:.35em;font-size:.85em}
 .mk textarea,footer textarea{flex:1 1 100%;width:100%;resize:vertical;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4em .6em;font-size:16px;line-height:1.5}
 footer{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:.5em .8em;font-size:14px}
-footer .row{max-width:46em;margin:0 auto;display:flex;gap:.6em;align-items:center}
+footer .row{max-width:1100px;margin:0 auto;display:flex;gap:.6em;align-items:center}
 footer .row+.row{margin-top:.4em}
 #status{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #copy{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;white-space:nowrap}
 #mic{font-size:16px;font-weight:600;white-space:nowrap;padding:.45em .9em}
 #mic.on{background:var(--m0);border-color:var(--m0);color:#fff;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.6}}
-#heard{display:none;max-width:46em;margin:0 auto .4em;padding:.4em .7em;border-radius:6px;background:var(--cur);font-size:16px;min-height:2.2em}
+#heard{display:none;max-width:1100px;margin:0 auto .4em;padding:.4em .7em;border-radius:6px;background:var(--cur);font-size:16px;min-height:2.2em}
 #heard b{color:var(--m0)}
 </style>
 </head>
@@ -413,8 +413,11 @@ function applyVoice(text){
   }
 }
 function heard(html){ const h = $("heard"); h.style.display = "block"; h.innerHTML = html; }
-let rec = null, micOn = false;
-function micStop(){ micOn = false; if(rec){ try { rec.stop(); } catch(e){} } $("mic").classList.remove("on"); $("mic").textContent = "🎙 Voice (v)"; $("heard").style.display = "none"; }
+let rec = null, micOn = false, pendingSpeech = "";
+// Some browsers (Safari) end a phrase at a pause without ever marking it final,
+// so words still waiting are kept here and written when recognition stops or starts over.
+function flushSpeech(){ const t = pendingSpeech.trim(); pendingSpeech = ""; if(t){ applyVoice(t); heard(esc(t)); } }
+function micStop(){ micOn = false; flushSpeech(); if(rec){ try { rec.stop(); } catch(e){} } $("mic").classList.remove("on"); $("mic").textContent = "🎙 Voice (v)"; $("heard").style.display = "none"; }
 function micStart(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){ summary("This browser has no speech recognition"); return; }
@@ -426,13 +429,15 @@ function micStart(){
       const r = e.results[k], t = r[0].transcript;
       if(r.isFinal){ applyVoice(t); heard(esc(t)); } else interim += t;
     }
+    if(pendingSpeech && interim && interim.length < pendingSpeech.length / 2 && !pendingSpeech.startsWith(interim.slice(0,4))) flushSpeech();
+    pendingSpeech = interim;
     if(interim){ const v = parseVoice(interim);
       heard((v.overall ? "<b>" + esc(cfg.overall_label) + "</b> " : v.n !== null ? "<b>[" + v.n + "]</b> " : "") + (v.type ? "<b>" + esc(typeOf(v.type).label) + "</b> " : "") + esc(v.rest)); }
   };
   rec.onerror = e => { if(e.error === "not-allowed" || e.error === "service-not-allowed"){ micStop(); summary("Microphone or speech recognition was not allowed"); } };
-  rec.onend = () => { if(micOn){ try { rec.start(); } catch(e){} } };
+  rec.onend = () => { flushSpeech(); if(micOn){ try { rec.start(); } catch(e){} } };
   try { rec.start(); } catch(e){ summary("Could not start voice input"); return; }
-  micOn = true; voiceOverall = false;
+  micOn = true; voiceOverall = false; pendingSpeech = "";
   $("mic").classList.add("on"); $("mic").textContent = "● Listening (v to stop)"; heard("…");
 }
 function micToggle(){ micOn ? micStop() : micStart(); }
