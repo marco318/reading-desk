@@ -26,6 +26,8 @@ header{flex:none;display:flex;gap:.5em;align-items:center;padding:.4em .8em 0;bo
 #tabs .tab .x{position:absolute;right:.3em;top:50%;transform:translateY(-50%);padding:0 .25em;border-radius:4px;opacity:.45}
 #tabs .tab .x:hover{opacity:1;background:var(--line)}
 header button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em;cursor:pointer;white-space:nowrap}
+#lang{min-width:3.4em}
+#lang[hidden]{display:none}
 #follow.on{border-color:var(--accent);color:var(--accent);font-weight:600}
 header>button,#pg{margin-bottom:.3em}
 /* The response is laid out like a book: columns fill the screen, and you turn pages instead of scrolling. */
@@ -60,6 +62,7 @@ main{flex:1;min-height:0;padding:.7em 1.1em .5em}
 <body>
 <header>
   <div id="tabs"></div>
+  <button id="lang" hidden title="Switch English / 한국어 (l)">EN</button>
   <button id="follow" title="Show whichever session is active (f)">Follow</button>
   <button id="prev" title="Previous page (←)">‹</button><span id="pg">1 / 1</span><button id="next" title="Next page (→ or space)">›</button>
 </header>
@@ -79,6 +82,8 @@ const book = $("book");
 let follow = store.get("rd:follow") !== "0", lastTouch = 0;   // follow: show whichever session is active, unless you are busy here
 const touch = () => { lastTouch = Date.now(); };
 function setFollow(on){ follow = on; store.set("rd:follow", on ? "" : "0"); $("follow").classList.toggle("on", on); }
+let lang = store.get("rd:lang") === "ko" ? "ko" : "en";   // which version to show when a doc has both
+function setLang(l){ lang = l; store.set("rd:lang", l === "ko" ? "ko" : ""); render(); }
 const waiting = {};                          // session -> {prompt, t0}: sent from here, answer not back yet
 
 /* ---------- markdown → blocks ---------- */
@@ -141,9 +146,12 @@ function contentHTML(b){
 
 
 /* ---------- pages ---------- */
-function html(d){ return parseBlocks(d.text).map(b => b.type === "hr" ? "<hr>" : contentHTML(b)).join(""); }
+const textOf = d => lang === "ko" && d.ko ? d.ko : d.text;
+function html(d){ return parseBlocks(textOf(d)).map(b => b.type === "hr" ? "<hr>" : contentHTML(b)).join(""); }
 function render(){
   doc = stack[stack.length-1] || null;
+  const two = stack.some(d => d.ko), lb = $("lang");
+  lb.hidden = !two; lb.textContent = lang === "ko" ? "한국어" : "EN";
   if(!doc){ book.innerHTML = '<div id="empty">Waiting for a response.</div>'; pages(); return; }
   book.innerHTML = (earlierDoc() ? '<button id="earlier">Show earlier response</button>' : "") +
     stack.map((d,k) => '<section data-k="' + k + '">' + (k ? '<div class="sep">' + esc(d.ts.slice(11)) + "</div>" : "") + html(d) + "</section>").join("");
@@ -224,7 +232,7 @@ async function arrived(id){
   if(stack.some(d => d.id === id)) return;
   let d; try { d = await api("/api/doc?id=" + encodeURIComponent(id)); } catch(e){ return; }
   delete waiting[keyOf(d)];
-  const here = !doc || keyOf(d) === keyOf(doc);
+  const here = !doc || keyOf(d) === keyOf(doc) || d.source === "summon";   // a summoned doc was asked for: show it now
   if(here || (follow && Date.now() - lastTouch > 45000)){ show(d); return; }
   unread.add(keyOf(d)); refreshList().then(notice).catch(()=>{});          // you are reading something else: mark it, don't switch
 }
@@ -250,6 +258,7 @@ document.addEventListener("keydown", e => {
   const c = e.code, go = f => { e.preventDefault(); f(); };
   if(c === "ArrowRight" || c === "Space" || c === "KeyJ" || c === "PageDown" || c === "ArrowDown") return go(() => goPage(page + (e.shiftKey && c === "Space" ? -1 : 1)));
   if(c === "ArrowLeft" || c === "KeyK" || c === "PageUp" || c === "ArrowUp") return go(() => goPage(page - 1));
+  if(c === "KeyL" && stack.some(d => d.ko)) return go(() => setLang(lang === "ko" ? "en" : "ko"));
   if(c === "KeyF") return go(() => setFollow(!follow));
   if(c === "KeyW" && doc) return go(() => closeTab(keyOf(doc)));
   if(c === "KeyN" && pendingId) return go(() => load(pendingId));
@@ -271,6 +280,7 @@ window.addEventListener("resize", pages);
 $("prev").onclick = () => goPage(page - 1);
 $("next").onclick = () => goPage(page + 1);
 $("follow").onclick = () => setFollow(!follow);
+$("lang").onclick = () => setLang(lang === "ko" ? "en" : "ko");
 
 (async function init(){
   setFollow(follow);

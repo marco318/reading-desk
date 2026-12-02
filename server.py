@@ -79,8 +79,9 @@ def close_tab(key):
     notify("!")
 
 
-def add_doc(text, source, cwd="", session="", title="", ts=None):
+def add_doc(text, source, cwd="", session="", title="", ts=None, ko=""):
     text = (text or "").strip()
+    ko = ko.strip() if isinstance(ko, str) else ""
     if not text:
         return None
     with LOCK:
@@ -96,6 +97,8 @@ def add_doc(text, source, cwd="", session="", title="", ts=None):
             "title": title,
             "text": text,
         }
+        if ko:
+            doc["ko"] = ko  # a Korean version of the same answer; the page can switch between the two
         DOCS.append(doc)
         listeners = list(LISTENERS)
     for q in listeners:
@@ -267,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 items = [
                     {"id": d["id"], "ts": d["ts"], "source": d["source"], "session": d["session"],
-                     "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70],
+                     "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70], "ko": bool(d.get("ko")),
                      "busy": time.time() - WORKING.get(d["session"], 0) < 1800}
                     for d in reversed(DOCS)
                 ]
@@ -325,7 +328,9 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=from_hook, args=(body,), daemon=True).start()
             return self.send(200, b"")
         if path == "/api/paste":
-            doc = add_doc(body.get("text"), "paste")
+            # A summoned doc (pushed by Claude on request) may carry a title and a Korean version.
+            source = "summon" if body.get("summon") else "paste"
+            doc = add_doc(body.get("text"), source, title=str(body.get("title") or ""), ko=body.get("ko"))
             return self.send(200 if doc else 400, doc or {"error": "empty"})
         if path == "/api/close":
             close_tab(str(body.get("key") or ""))

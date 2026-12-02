@@ -111,6 +111,12 @@ Open http://127.0.0.1:4747 on the second screen and add the hooks to
 If the server isn't running the hooks do nothing. Without Claude Code you can
 copy an answer from any chat app and press `⌘V` on the page.
 
+You can also push a document on purpose. `POST /api/paste` with
+`{"summon": true, "title": "...", "text": "<English>", "ko": "<Korean>"}`
+opens it right away. When `ko` is there, an EN / 한국어 button switches between
+the two versions. I have Claude do this from a skill when I want to read
+something in both languages.
+
 | Key | Action |
 |---|---|
 | `→` / `space` | Next page |
@@ -118,6 +124,7 @@ copy an answer from any chat app and press `⌘V` on the page.
 | `[` / `]` | Previous / next session |
 | `n` | Newest unread session |
 | `f` | Follow the active session, on / off |
+| `l` | English / Korean, when the document has both |
 | `w` | Close the tab |
 
 Change the text size with the browser's zoom. Settings go in
