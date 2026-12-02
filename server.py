@@ -487,10 +487,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        import sys
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            return  # the browser closed the connection (a reload, a closed tab): nothing to report
+        super().handle_error(request, client_address)
+
+
 def main():
     port = int(os.environ.get("READING_DESK_PORT") or os.environ.get("PORT") or CFG["port"])
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        srv = Server(("127.0.0.1", port), Handler)
     except OSError:
         raise SystemExit("Port %d is in use: reading-desk is probably already running in another "
                          "terminal. Stop that one first (Ctrl+C there)." % port)
