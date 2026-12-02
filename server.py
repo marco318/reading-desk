@@ -9,6 +9,8 @@ import json
 import os
 import queue
 import re
+import subprocess
+import tempfile
 import threading
 import time
 from collections import deque
@@ -46,6 +48,10 @@ DEFAULTS = {
     # Voice: when no number is spoken, find the block being talked about by
     # the words it shares with what you say, and highlight it as you speak.
     "voice_find": True,
+    # Voice: a command that turns a WAV file into text on stdout, as a list with
+    # {wav} where the file goes, e.g. ["whisper-cli", "-m", "~/models/ggml-large-v3-turbo.bin",
+    # "-l", "auto", "-nt", "-np", "-f", "{wav}"]. Empty = use the browser's recognition only.
+    "transcribe_cmd": [],
     # Extra folders a hook's transcript_path may point into (besides ~/.claude).
     "transcript_roots": [],
     # On start, load the last answer of sessions active in the past N hours
@@ -70,6 +76,7 @@ CFG = load_config()
 DOCS = deque(maxlen=int(CFG["keep"]))
 SESS = {}  # session id -> {"last": (uuid, block index), "final": text, "title": str}
 LOCK = threading.Lock()
+TRANSCRIBE_LOCK = threading.Lock()
 LISTENERS = []
 COUNTER = [0]
 
@@ -213,6 +220,25 @@ def load_recent():
         add_doc("\n\n---\n\n".join(t for _, t in texts), "claude-code", cwd, f.stem, title, mtime)
 
 
+def transcribe(wav):
+    """Run the configured command on one recorded phrase; '' if it fails."""
+    cmd = CFG.get("transcribe_cmd") or []
+    if not cmd or not wav.startswith(b"RIFF"):
+        return ""
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+        f.write(wav)
+    try:
+        args = [os.path.expanduser(a).replace("{wav}", f.name) for a in cmd]
+        with TRANSCRIBE_LOCK:  # one at a time: each run loads the model
+            out = subprocess.run(args, capture_output=True, timeout=60)
+        return out.stdout.decode("utf-8", "ignore").strip() if out.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError) as e:
+        print("transcribe failed:", e)
+        return ""
+    finally:
+        os.unlink(f.name)
+
+
 def safe_name(s, fallback):
     s = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", s or "").strip(" .")
     s = re.sub(r"\s+", " ", s)[:60]
@@ -299,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
                 "default_mark": CFG["default_mark"],
                 "overall_word": CFG["overall_word"],
                 "voice_find": CFG["voice_find"],
+                "transcribe": bool(CFG.get("transcribe_cmd")),
                 "topics": topics(),
             })
         if u.path == "/api/docs":
@@ -346,10 +373,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return self.send(403, {"error": "forbidden"})
+        path = urlparse(self.path).path
+        if path == "/api/transcribe":
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 20000000:
+                return self.send(400, {"error": "bad size"})
+            return self.send(200, {"text": transcribe(self.rfile.read(n))})
         body = self.read_json()
         if body is None:
             return self.send(400, {"error": "bad json"})
-        path = urlparse(self.path).path
         if path == "/hook":
             threading.Thread(target=from_hook, args=(body,), daemon=True).start()
             return self.send(200, b"")

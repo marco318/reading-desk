@@ -61,7 +61,7 @@ at the top has one row per session right away.
 | `c` | Mark as a plain comment |
 | `o` | Overall comment |
 | `v` | Voice on / off |
-| `[` / `]` | Previous / next session in the list |
+| `[` / `]` | Previous / next session tab |
 | `n` | Open the newest unread session |
 | `Esc` | Leave a text field |
 | `⌘Enter` | Copy the prompt and save the record |
@@ -79,12 +79,28 @@ speak and takes the note when the phrase ends (`voice_find`, on by default). It 
 recognition (Safari and Chrome), in the language set by `speech_lang`. Mark
 names are whatever labels your config gives them, so they can be in any language.
 
+**Better transcription (optional).** The browser's recognition is instant but
+rough, and weak when languages mix. If you set `transcribe_cmd` to a command
+that prints the text of a WAV file, each phrase (cut at a pause of about a
+second) is recorded and transcribed by it, and that text is what gets written;
+the browser's text is then only the live preview and outline. With
+[whisper.cpp](https://github.com/ggerganov/whisper.cpp):
+
+```json
+"transcribe_cmd": ["whisper-cli", "-m", "~/models/ggml-large-v3-turbo.bin",
+                   "-l", "auto", "-nt", "-np", "-f", "{wav}"]
+```
+
+The audio goes only to that command on your machine and is deleted after.
+
+Text size: use the browser's zoom (`⌘+` / `⌘-`).
+
 Responses from the same session stack on one page, oldest first, until you
 send feedback; the next response then starts a fresh page ("Show earlier
 response" brings the previous one back). A turn that wrote several pieces of
-text arrives as one response. The list at the top has one row per session,
-named by the session's title. A response from another session never replaces
-what you are reading: its row gets a ● and a button names it (`n` opens it).
+text arrives as one response. Each session is a tab at the top, named by the
+session's title. A response from another session never replaces
+what you are reading: its tab gets a ● (`n` opens the newest one).
 Marks are kept per response, so switching away loses nothing.
 
 The prompt looks like this:
@@ -102,8 +118,7 @@ Overall: Shorter next time.
 
 Copy `config.example.json` to `~/.config/reading-desk/config.json` and edit it:
 the notes folder, the mark types and their keys, and the wording of the prompt
-(any language). Records are written to `data_dir/<topic>/`, where the topic is
-the box at the top of the page.
+(any language). Records are written to `data_dir/inbox/`.
 
 ## Scope
 
