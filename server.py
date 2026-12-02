@@ -43,6 +43,9 @@ DEFAULTS = {
     "speech_lang": "",
     "default_mark": "comment",
     "overall_word": "overall",
+    # Voice: when no number is spoken, find the block being talked about by
+    # the words it shares with what you say, and highlight it as you speak.
+    "voice_find": True,
     # Extra folders a hook's transcript_path may point into (besides ~/.claude).
     "transcript_roots": [],
     # On start, load the last answer of sessions active in the past N hours
@@ -295,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
                 "speech_lang": CFG["speech_lang"],
                 "default_mark": CFG["default_mark"],
                 "overall_word": CFG["overall_word"],
+                "voice_find": CFG["voice_find"],
                 "topics": topics(),
             })
         if u.path == "/api/docs":

@@ -72,7 +72,10 @@ Clicking works too.
 then your note, for example "block 3 disagree, floating-rate bonds behave
 differently". The page jumps to the block, marks it, and writes the note as you
 talk. Leave out the number to keep adding to the current block; start with the
-overall word to add to the overall comment. It uses the browser's speech
+overall word to add to the overall comment. You can also skip the number and
+just talk about a passage using a couple of its own words ("the part about
+floating-rate bonds..."): the matching block gets a dashed outline while you
+speak and takes the note when the phrase ends (`voice_find`, on by default). It uses the browser's speech
 recognition (Safari and Chrome), in the language set by `speech_lang`. Mark
 names are whatever labels your config gives them, so they can be in any language.
 
