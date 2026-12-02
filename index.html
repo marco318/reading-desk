@@ -49,6 +49,9 @@ main{flex:1;min-height:0;padding:.9em 1.3em .6em}
 .c hr{border:0;border-top:1px solid var(--line);margin:.7em 0}
 .sep{display:flex;align-items:center;gap:.8em;margin:1.2em 0 .6em;color:var(--muted);font-size:13px;break-after:avoid}
 .sep::before,.sep::after{content:"";flex:1;border-top:2px solid var(--line)}
+.mine{margin:.4em 0;padding:.5em .8em;border-radius:8px;background:var(--cur);white-space:pre-wrap;break-inside:avoid}
+.work{color:var(--accent);font-weight:600;animation:pulse 1.4s ease-in-out infinite}
+#send:disabled{opacity:.6;cursor:default}
 #earlier{display:block;margin:0 0 .8em;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:.15em 1em;cursor:pointer}
 footer{flex:none;border-top:1px solid var(--line);padding:.45em .8em;font-size:14px}
 footer .row{display:flex;gap:.5em;align-items:flex-end}
@@ -92,6 +95,7 @@ const unread = new Set();                    // sessions with a response not loo
 const keyOf = d => d.session || d.id;
 const nameOf = d => d.title || d.cwd || d.source;
 const book = $("book");
+const waiting = {};                          // session -> {prompt, t0}: sent from here, answer not back yet
 
 /* ---------- markdown → blocks ---------- */
 function parseBlocks(md){
@@ -159,8 +163,11 @@ function render(){
   if(!doc){ book.innerHTML = '<div id="empty">Waiting for a response.</div>'; pages(); return; }
   book.innerHTML = (earlierDoc() ? '<button id="earlier">Show earlier response</button>' : "") +
     stack.map((d,k) => '<section data-k="' + k + '">' + (k ? '<div class="sep">' + esc(d.ts.slice(11)) + "</div>" : "") + html(d) + "</section>").join("");
+  const w = waiting[keyOf(doc)];
+  if(w) book.insertAdjacentHTML("beforeend", '<section id="wait"><div class="sep">you</div><div class="mine">' + esc(w.prompt) + '</div><p class="work">⏳ Claude is working… <span id="el"></span></p></section>');
+  $("send").disabled = !!w; $("send").textContent = w ? "Working…" : "Send ⌘↵";
   const e = $("earlier"); if(e) e.onclick = showEarlier;
-  pages();
+  pages(); tick();
 }
 const pageW = () => book.clientWidth + (parseFloat(getComputedStyle(book).columnGap) || 0);
 const pageCount = () => Math.max(1, Math.round((book.scrollWidth + pageW() - book.clientWidth) / pageW()));
@@ -169,6 +176,8 @@ function goPage(p){
   page = Math.max(0, Math.min(pageCount()-1, p)); book.scrollLeft = page * pageW();
   $("pg").textContent = (page+1) + " / " + pageCount();
 }
+function tick(){ const el = $("el"), w = doc && waiting[keyOf(doc)]; if(el && w){ const s = Math.round((Date.now() - w.t0) / 1000); el.textContent = Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); } }
+setInterval(tick, 1000);
 function pageOf(el){ return Math.floor((el.offsetLeft + 1) / pageW()); }
 function status(msg){ const s = $("status"); s.textContent = msg || ""; s.style.display = msg ? "block" : "none"; pages(); clearTimeout(status.t); if(msg) status.t = setTimeout(() => status(""), 6000); }
 
@@ -179,6 +188,9 @@ async function refreshList(){
   const latest = {}; docList.forEach(d => { const k = keyOf(d); if(!latest[k]) latest[k] = d; });
   docList.slice().reverse().forEach(d => { const k = keyOf(d); if(!tabKeys.includes(k)) tabKeys.push(k); });
   for(let i = tabKeys.length-1; i >= 0; i--) if(!latest[tabKeys[i]]) tabKeys.splice(i,1);
+  let stale = false;
+  Object.keys(waiting).forEach(k => { if(k !== "new" && latest[k] && !latest[k].busy && Date.now() - waiting[k].t0 > 5000){ delete waiting[k]; stale = true; } });
+  if(stale && doc) render();
   const box = $("tabs"), mine = doc ? keyOf(doc) : null; box.textContent = "";
   tabKeys.forEach(k => {
     const d = latest[k], t = document.createElement("button");
@@ -237,6 +249,7 @@ async function load(id){ try { show(await api("/api/doc" + (id ? "?id=" + encode
 async function arrived(id){
   if(stack.some(d => d.id === id)) return;
   let d; try { d = await api("/api/doc?id=" + encodeURIComponent(id)); } catch(e){ return; }
+  delete waiting[keyOf(d)]; if(doc && doc.id === "new" && sent) delete waiting.new;
   if(!doc || (keyOf(d) === keyOf(doc) && sent) || (doc.id === "new" && sent)){ show(d); return; }
   if(keyOf(d) !== keyOf(doc)){ unread.add(keyOf(d)); refreshList().then(notice).catch(()=>{}); return; }   // another session: tell, don't switch
   stack.push(d); while(stack.length > 4) stack.shift();                       // same conversation, no reply sent yet: add after
@@ -263,7 +276,7 @@ async function reply(direct){
   if(!prompt){ status("Nothing to send yet"); return; }
   if(doc.id === "new"){
     try { await api("/api/new", {prompt}); } catch(e){ status("Could not start a session"); return; }
-    sent = true; $("overall").value = ""; draft(); status("Started — the answer will open as a new tab"); return;
+    sent = true; $("overall").value = ""; draft(); waiting.new = {prompt, t0:Date.now()}; render(); goPage(pageCount()-1); return;
   }
   direct = direct && cfg.send && !!doc.session;
   const name = nameOf(doc).split("/").pop();
@@ -271,7 +284,7 @@ async function reply(direct){
   else if(!(await toClipboard(prompt))){ status("Copy failed"); return; }
   api("/api/save", {source: doc.source + " · " + name, prompt, text: stack.map(d => d.text).join("\n\n---\n\n")}).catch(()=>{});
   sent = true;
-  if(direct){ $("overall").value = ""; draft(); status("Sent to " + name + " — the answer will appear here"); refreshList().catch(()=>{}); }
+  if(direct){ $("overall").value = ""; draft(); waiting[keyOf(doc)] = {prompt, t0:Date.now()}; render(); goPage(pageCount()-1); refreshList().catch(()=>{}); }
   else status("Copied — paste into: " + name);
 }
 
