@@ -161,7 +161,8 @@ function render(){
   pages(); tick();
 }
 const pageW = () => book.clientWidth + (parseFloat(getComputedStyle(book).columnGap) || 0);
-const pageCount = () => Math.max(1, Math.round((book.scrollWidth + pageW() - book.clientWidth) / pageW()));
+// scrollWidth ends at the last column, not at the end of its page, so any overflow (even under half a page) is one more page.
+const pageCount = () => 1 + Math.max(0, Math.ceil((book.scrollWidth - book.clientWidth - 2) / pageW()));
 function pages(){ goPage(page); }
 function goPage(p){
   page = Math.max(0, Math.min(pageCount()-1, p)); book.scrollLeft = page * pageW();
