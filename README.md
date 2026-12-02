@@ -24,8 +24,8 @@ I started out wanting to replace the chat window. This is how the day went.
 | Tried | Result |
 |---|---|
 | Mark paragraphs (disagree, question) and turn the marks into one prompt | The numbers and buttons ate the space I wanted for text. Removed. |
-| Mark paragraphs by voice, with Whisper running locally | It worked. But with the marks gone there was nothing to use it for. Off. |
-| Reply from this screen, straight into the session | It worked too, until I asked it to check my email. A session started this way can't show a permission prompt, so it was refused. The Claude app also didn't know about the turns I sent from here. Off. |
+| Mark paragraphs by voice, with Whisper running locally | It worked. But with the marks gone there was nothing to use it for. Removed. |
+| Reply from this screen, straight into the session | It worked too, until I asked it to check my email. A session started this way can't show a permission prompt, so it was refused. The Claude app also didn't know about the turns I sent from here. Removed. |
 | Show the finished response in columns, full screen | This is what's left. |
 
 The sending part cost me the most time. Showing a response somewhere else
@@ -121,9 +121,11 @@ copy an answer from any chat app and press `⌘V` on the page.
 | `w` | Close the tab |
 
 Change the text size with the browser's zoom. Settings go in
-`~/.config/reading-desk/config.json` (copy `config.example.json`). The reply,
-voice and new-session code is still there, switched off; the comments at the
-top of `server.py` explain how to turn it on.
+`~/.config/reading-desk/config.json` (copy `config.example.json`).
+
+The code for the things I removed is in the history if you want to look:
+paragraph marks and voice marking at commit `e72f536`, replying from the
+screen at `c9181aa`.
 
 ## Privacy
 

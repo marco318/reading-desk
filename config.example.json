@@ -1,14 +1,7 @@
 {
   "port": 4747,
-  "data_dir": "~/Documents/reading-desk-notes",
   "keep": 30,
-  "speech_lang": "",
-  "transcribe_cmd": [],
-  "send_cmd": [],
-  "send_word": "send",
-  "send_timeout": 1800,
-  "new_cmd": [],
-  "new_dir": "~",
   "recent_hours": 12,
-  "recent_max": 10
+  "recent_max": 10,
+  "transcript_roots": []
 }

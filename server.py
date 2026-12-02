@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
 """reading-desk: a local reading surface for LLM responses.
 
-Receives each finished response (Claude Code Stop hook, or a paste), shows it
-as numbered blocks you can mark, and turns the marks into one prompt.
-Standard library only. Binds to 127.0.0.1.
+Receives each finished response (Claude Code hooks, or a paste) and serves the
+page that shows it. Standard library only. Binds to 127.0.0.1.
 """
 import json
 import os
 import queue
-import re
-import subprocess
-import tempfile
 import threading
 import time
 from collections import deque
@@ -25,27 +21,7 @@ CONFIG_PATH = Path(
 
 DEFAULTS = {
     "port": 4747,
-    "data_dir": "~/Documents/reading-desk-notes",
     "keep": 30,
-    # Voice: language for speech recognition ("" = browser default).
-    "speech_lang": "",
-    # Voice: a command that turns a WAV file into text on stdout, as a list with
-    # {wav} where the file goes, e.g. ["whisper-cli", "-m", "~/models/ggml-large-v3-turbo.bin",
-    # "-l", "auto", "-nt", "-np", "-f", "{wav}"]. Empty = use the browser's recognition only.
-    "transcribe_cmd": [],
-    # Experimental, off by default: the desk is a place to read. Send hands your
-    # reply (on stdin) to the session the response came from, in that session's
-    # folder, e.g. ["claude", "-p", "--resume", "{session}"]. A headless run cannot
-    # ask for permissions and the app or terminal showing that session will not
-    # see the new turns.
-    # The word that sends when spoken on its own, and the longest a run may take.
-    "send_cmd": [],
-    # New session, same caveats: e.g. ["claude", "-p", "--output-format", "json"],
-    # and the folder it runs in.
-    "new_cmd": [],
-    "new_dir": "~",
-    "send_word": "send",
-    "send_timeout": 1800,
     # Extra folders a hook's transcript_path may point into (besides ~/.claude).
     "transcript_roots": [],
     # On start, load the last answer of sessions active in the past N hours
@@ -62,7 +38,6 @@ def load_config():
             cfg.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
         except (OSError, ValueError) as e:
             print("config ignored (%s): %s" % (CONFIG_PATH, e))
-    cfg["data_dir"] = str(Path(cfg["data_dir"]).expanduser())
     return cfg
 
 
@@ -70,10 +45,9 @@ CFG = load_config()
 DOCS = deque(maxlen=int(CFG["keep"]))
 SESS = {}  # session id -> {"last": (uuid, block index), "final": text, "title": str}
 LOCK = threading.Lock()
-TRANSCRIBE_LOCK = threading.Lock()
 LISTENERS = []
 COUNTER = [0]
-SENDING = {}  # session id -> time the prompt was sent
+WORKING = {}  # session id -> time its last prompt was sent (cleared when the answer arrives)
 STATE_PATH = CONFIG_PATH.parent / "state.json"
 try:
     CLOSED = json.loads(STATE_PATH.read_text(encoding="utf-8")).get("closed", {})
@@ -102,57 +76,6 @@ def close_tab(key):
             STATE_PATH.write_text(json.dumps({"closed": CLOSED}), encoding="utf-8")
         except OSError:
             pass
-    notify("!")
-
-
-def latest_id(session):
-    with LOCK:
-        return next((d["id"] for d in reversed(DOCS) if d["session"] == session), None)
-
-
-def new_session(prompt):
-    """Start a session from a prompt; its answer shows up as a new tab."""
-    cwd = str(Path(CFG["new_dir"]).expanduser())
-    session, text = "", ""
-    try:
-        out = subprocess.run([os.path.expanduser(a) for a in CFG["new_cmd"]], input=prompt.encode("utf-8"),
-                             capture_output=True, cwd=cwd if os.path.isdir(cwd) else None,
-                             timeout=float(CFG["send_timeout"]))
-        text = out.stdout.decode("utf-8", "ignore").strip()
-        try:
-            d = json.loads(text)
-            session, text = str(d.get("session_id") or ""), str(d.get("result") or "")
-        except ValueError:
-            pass
-        if out.returncode != 0:
-            text = "**Could not start a session** (exit %d)\n\n~~~text\n%s\n~~~" % (
-                out.returncode, (out.stderr.decode("utf-8", "ignore").strip() or text)[-2000:])
-    except (OSError, subprocess.SubprocessError) as e:
-        text = "**Could not start a session**\n\n~~~text\n%s\n~~~" % e
-    time.sleep(2)  # give the hook a moment to deliver the answer itself
-    if not session or latest_id(session) is None:
-        add_doc(text, "claude-code", cwd, session)
-
-
-def send_prompt(doc, prompt):
-    """Run the send command; the answer normally comes back through the hook."""
-    session, cwd = doc["session"], doc["cwd"]
-    before = latest_id(session)
-    try:
-        args = [os.path.expanduser(a).replace("{session}", session) for a in CFG["send_cmd"]]
-        out = subprocess.run(args, input=prompt.encode("utf-8"), capture_output=True,
-                             cwd=cwd if os.path.isdir(cwd) else None, timeout=float(CFG["send_timeout"]))
-        text = out.stdout.decode("utf-8", "ignore").strip()
-        if out.returncode != 0:
-            text = "**Send failed** (exit %d)\n\n~~~text\n%s\n~~~" % (
-                out.returncode, (out.stderr.decode("utf-8", "ignore").strip() or text)[-2000:])
-    except (OSError, subprocess.SubprocessError) as e:
-        text = "**Send failed**\n\n~~~text\n%s\n~~~" % e
-    time.sleep(2)  # give the hook a moment to deliver the answer itself
-    with LOCK:
-        SENDING.pop(session, None)
-    if latest_id(session) == before:
-        add_doc(text, doc["source"], cwd, session, doc["title"])
     notify("!")
 
 
@@ -227,7 +150,7 @@ def from_hook(body):
     """
     session = body.get("session_id") or ""
     with LOCK:
-        SENDING.pop(session, None)
+        WORKING.pop(session, None)
     final = body.get("last_assistant_message")
     final = final.strip() if isinstance(final, str) else ""
     path = body.get("transcript_path") or ""
@@ -299,46 +222,6 @@ def load_recent():
         add_doc("\n\n---\n\n".join(t for _, t in texts), "claude-code", cwd, f.stem, title, mtime)
 
 
-def transcribe(wav):
-    """Run the configured command on one recorded phrase; '' if it fails."""
-    cmd = CFG.get("transcribe_cmd") or []
-    if not cmd or not wav.startswith(b"RIFF"):
-        return ""
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-        f.write(wav)
-    try:
-        args = [os.path.expanduser(a).replace("{wav}", f.name) for a in cmd]
-        with TRANSCRIBE_LOCK:  # one at a time: each run loads the model
-            out = subprocess.run(args, capture_output=True, timeout=60)
-        return out.stdout.decode("utf-8", "ignore").strip() if out.returncode == 0 else ""
-    except (OSError, subprocess.SubprocessError) as e:
-        print("transcribe failed:", e)
-        return ""
-    finally:
-        os.unlink(f.name)
-
-
-def safe_name(s, fallback):
-    s = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", s or "").strip(" .")
-    s = re.sub(r"\s+", " ", s)[:60]
-    return s or fallback
-
-
-def save_record(body):
-    folder = Path(CFG["data_dir"]) / "inbox"
-    folder.mkdir(parents=True, exist_ok=True)
-    text = str(body.get("text") or "")
-    first = next((l for l in text.splitlines() if l.strip()), "")
-    title = safe_name(re.sub(r"^[#>\-*\s]+", "", first), "response")
-    path = folder / ("%s %s.md" % (time.strftime("%Y-%m-%d_%H%M%S"), title[:40]))
-    out = ["# " + title, "", "- date: " + time.strftime("%Y-%m-%d %H:%M")]
-    if body.get("source"):
-        out.append("- source: " + str(body["source"]))
-    out += ["", "## My reply", "", str(body.get("prompt") or "").strip(), "", "## Response", "", text, ""]
-    path.write_text("\n".join(out), encoding="utf-8")
-    return str(path)
-
-
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -380,21 +263,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/":
             return self.send(200, (HERE / "index.html").read_bytes(), "text/html")
-        if u.path == "/api/config":
-            return self.send(200, {
-                "speech_lang": CFG["speech_lang"],
-                "transcribe": bool(CFG.get("transcribe_cmd")),
-                "send": bool(CFG.get("send_cmd")),
-                "send_word": CFG["send_word"],
-                "new": bool(CFG.get("new_cmd")),
-                "new_dir": os.path.basename(str(Path(CFG["new_dir"]).expanduser())),
-            })
         if u.path == "/api/docs":
             with LOCK:
                 items = [
                     {"id": d["id"], "ts": d["ts"], "source": d["source"], "session": d["session"],
                      "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70],
-                     "busy": time.time() - SENDING.get(d["session"], 0) < 1800}
+                     "busy": time.time() - WORKING.get(d["session"], 0) < 1800}
                     for d in reversed(DOCS)
                 ]
             return self.send(200, items)
@@ -436,18 +310,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.send(403, {"error": "forbidden"})
         path = urlparse(self.path).path
-        if path == "/api/transcribe":
-            n = int(self.headers.get("Content-Length") or 0)
-            if not 0 < n <= 20000000:
-                return self.send(400, {"error": "bad size"})
-            return self.send(200, {"text": transcribe(self.rfile.read(n))})
         body = self.read_json()
         if body is None:
             return self.send(400, {"error": "bad json"})
         if path == "/hook" and body.get("hook_event_name") == "UserPromptSubmit":
             session = str(body.get("session_id") or "")
             with LOCK:
-                SENDING[session] = time.time()
+                WORKING[session] = time.time()
                 title = SESS.get(session, {}).get("title", "")
             notify("focus:" + json.dumps({"session": session, "prompt": str(body.get("prompt") or "")[:2000],
                                           "cwd": os.path.basename(str(body.get("cwd") or "")), "title": title}))
@@ -461,29 +330,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/close":
             close_tab(str(body.get("key") or ""))
             return self.send(200, {"ok": True})
-        if path == "/api/new":
-            prompt = (body.get("prompt") or "").strip()
-            if not prompt or not CFG.get("new_cmd"):
-                return self.send(409, {"error": "cannot start"})
-            threading.Thread(target=new_session, args=(prompt,), daemon=True).start()
-            return self.send(200, {"ok": True})
-        if path == "/api/send":
-            prompt = (body.get("prompt") or "").strip()
-            with LOCK:
-                doc = next((d for d in DOCS if d["id"] == body.get("id")), None)
-                ok = bool(doc and doc["session"] and prompt and CFG.get("send_cmd") and doc["session"] not in SENDING)
-                if ok:
-                    SENDING[doc["session"]] = time.time()
-            if not ok:
-                return self.send(409, {"error": "cannot send"})
-            threading.Thread(target=send_prompt, args=(doc, prompt), daemon=True).start()
-            notify("!")
-            return self.send(200, {"ok": True})
-        if path == "/api/save":
-            try:
-                return self.send(200, {"path": save_record(body)})
-            except OSError as e:
-                return self.send(500, {"error": str(e)})
         self.send(404, {"error": "not found"})
 
 
@@ -506,7 +352,7 @@ def main():
                          "terminal. Stop that one first (Ctrl+C there)." % port)
     srv.daemon_threads = True
     load_recent()
-    print("reading-desk on http://127.0.0.1:%d  (notes: %s)" % (port, CFG["data_dir"]))
+    print("reading-desk on http://127.0.0.1:%d" % port)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -6,7 +6,7 @@
 <title>reading-desk</title>
 <style>
 :root{
-  --bg:#faf9f5; --fg:#1f1e1b; --muted:#8b867c; --line:#e3dfd6; --cur:#f3efe3; --card:#ffffff; --accent:#2f6fde; --m0:#cf4a3f;
+  --bg:#faf9f5; --fg:#1f1e1b; --muted:#8b867c; --line:#e3dfd6; --cur:#f3efe3; --card:#ffffff; --accent:#2f6fde;
   --fs:16px;
 }
 @media (prefers-color-scheme: dark){
@@ -15,7 +15,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg)}
 body{display:flex;flex-direction:column;font:var(--fs)/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif}
-button,textarea{font:inherit;color:inherit}
+button{font:inherit;color:inherit}
 header{flex:none;display:flex;gap:.5em;align-items:center;padding:.4em .8em 0;border-bottom:1px solid var(--line);font-size:14px}
 #tabs{display:flex;gap:3px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
@@ -25,10 +25,9 @@ header{flex:none;display:flex;gap:.5em;align-items:center;padding:.4em .8em 0;bo
 #tabs .tab.busy::before{content:"⏳ "}
 #tabs .tab .x{position:absolute;right:.3em;top:50%;transform:translateY(-50%);padding:0 .25em;border-radius:4px;opacity:.45}
 #tabs .tab .x:hover{opacity:1;background:var(--line)}
-header button,footer button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em;cursor:pointer;white-space:nowrap}
+header button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em;cursor:pointer;white-space:nowrap}
 #follow.on{border-color:var(--accent);color:var(--accent);font-weight:600}
 header>button,#pg{margin-bottom:.3em}
-#banner{display:none;background:var(--accent);color:#fff;border:0;margin-bottom:.3em}
 /* The response is laid out like a book: columns fill the screen, and you turn pages instead of scrolling. */
 main{flex:1;min-height:0;padding:.7em 1.1em .5em}
 #book{position:relative;height:100%;overflow:hidden;column-width:23em;column-gap:2.2em;column-fill:auto;column-rule:1px solid var(--line);overflow-wrap:anywhere}
@@ -53,38 +52,18 @@ main{flex:1;min-height:0;padding:.7em 1.1em .5em}
 .sep::before,.sep::after{content:"";flex:1;border-top:2px solid var(--line)}
 .mine{margin:.4em 0;padding:.5em .8em;border-radius:8px;background:var(--cur);white-space:pre-wrap;break-inside:avoid}
 .work{color:var(--accent);font-weight:600;animation:pulse 1.4s ease-in-out infinite}
-#send:disabled{opacity:.6;cursor:default}
 #earlier{display:block;margin:0 0 .8em;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:.15em 1em;cursor:pointer}
-footer{flex:none;border-top:1px solid var(--line);padding:.45em .8em;font-size:14px}
-footer .row{display:flex;gap:.5em;align-items:flex-end}
-#overall{flex:1;min-width:0;resize:none;max-height:9em;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4em .6em;font-size:16px;line-height:1.45}
-#send{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
-#mic{font-weight:600}
-#mic.on{background:var(--m0);border-color:var(--m0);color:#fff;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.6}}
 #pg{color:var(--muted);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:center;align-self:center}
-#heard,#status{display:none;margin:0 0 .35em;padding:.3em .6em;border-radius:6px;font-size:15px}
-#heard{background:var(--cur)}
-#status{color:var(--muted);padding:0 .2em;font-size:13px}
 </style>
 </head>
 <body>
 <header>
   <div id="tabs"></div>
-  <button id="banner">New response →</button>
   <button id="follow" title="Show whichever session is active (f)">Follow</button>
   <button id="prev" title="Previous page (←)">‹</button><span id="pg">1 / 1</span><button id="next" title="Next page (→ or space)">›</button>
 </header>
 <main><div id="book" class="c"><div id="empty">Waiting for a response.<br>Finish a turn in Claude Code, or paste one with ⌘V.</div></div></main>
-<footer id="foot">
-  <div id="heard"></div>
-  <div id="status"></div>
-  <div class="row">
-    <textarea id="overall" rows="1" placeholder="Your reply — type, or press v and speak"></textarea>
-    <button id="mic" title="Speak your reply (v)">🎙 Voice</button>
-    <button id="copy" title="Copy the reply (⇧⌘↵)">Copy</button><button id="send" title="Send to this session (⌘↵)">Send ⌘↵</button>
-  </div>
-</footer>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -92,8 +71,7 @@ const store = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
   set(k,v){ try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k); } catch(e){} }
 };
-let cfg = {speech_lang:"", send:false, send_word:"send", transcribe:false};
-let doc = null, stack = [], docList = [], sent = false, pendingId = null, bannerGoto = null, page = 0;
+let doc = null, stack = [], docList = [], pendingId = null, page = 0;
 const unread = new Set();                    // sessions with a response not looked at yet
 const keyOf = d => d.session || d.id;
 const nameOf = d => d.title || d.cwd || d.source;
@@ -171,7 +149,6 @@ function render(){
     stack.map((d,k) => '<section data-k="' + k + '">' + (k ? '<div class="sep">' + esc(d.ts.slice(11)) + "</div>" : "") + html(d) + "</section>").join("");
   const w = waiting[keyOf(doc)];
   if(w) book.insertAdjacentHTML("beforeend", '<section id="wait"><div class="sep">you</div><div class="mine">' + esc(w.prompt) + '</div><p class="work">⏳ Claude is working… <span id="el"></span></p></section>');
-  $("send").disabled = !!w; $("send").textContent = w ? "Working…" : "Send ⌘↵";
   const e = $("earlier"); if(e) e.onclick = showEarlier;
   pages(); tick();
 }
@@ -184,8 +161,6 @@ function goPage(p){
 }
 function tick(){ const el = $("el"), w = doc && waiting[keyOf(doc)]; if(el && w){ const s = Math.round((Date.now() - w.t0) / 1000); el.textContent = Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); } }
 setInterval(tick, 1000);
-function pageOf(el){ return Math.floor((el.offsetLeft + 1) / pageW()); }
-function status(msg){ const s = $("status"); s.textContent = msg || ""; s.style.display = msg ? "block" : "none"; pages(); clearTimeout(status.t); if(msg) status.t = setTimeout(() => status(""), 6000); }
 
 /* ---------- sessions ---------- */
 const tabKeys = [];                           // sessions in the order they first appeared, like browser tabs
@@ -195,7 +170,7 @@ async function refreshList(){
   docList.slice().reverse().forEach(d => { const k = keyOf(d); if(!tabKeys.includes(k)) tabKeys.push(k); });
   for(let i = tabKeys.length-1; i >= 0; i--) if(!latest[tabKeys[i]]) tabKeys.splice(i,1);
   let stale = false;
-  Object.keys(waiting).forEach(k => { if(k !== "new" && latest[k] && !latest[k].busy && Date.now() - waiting[k].t0 > 5000){ delete waiting[k]; stale = true; } });
+  Object.keys(waiting).forEach(k => { if(latest[k] && !latest[k].busy && Date.now() - waiting[k].t0 > 5000){ delete waiting[k]; stale = true; } });
   if(stale && doc) render();
   const box = $("tabs"), mine = doc ? keyOf(doc) : null; box.textContent = "";
   tabKeys.forEach(k => {
@@ -207,19 +182,14 @@ async function refreshList(){
     t.onclick = () => { if(k !== mine) load(d.id); };
     box.appendChild(t); if(k === mine) t.scrollIntoView({block:"nearest", inline:"nearest"});
   });
-  if(cfg.new){ const p = document.createElement("button"); p.className = "tab" + (doc && doc.id === "new" ? " on" : ""); p.style.cssText = "flex:none;min-width:0;padding-right:.55em";
-    p.textContent = "+"; p.title = "New session (t)"; p.onclick = newTab; box.appendChild(p); }
 }
 async function closeTab(k){
   const i = tabKeys.indexOf(k), mine = doc && keyOf(doc) === k;
-  const next = mine ? docList.find(d => keyOf(d) === (tabKeys[i+1] || tabKeys[i-1])) : null;
-  unread.delete(k); store.set("rd:draft:" + k, "");
-  try { await api("/api/close", {key:k}); } catch(e){ return; }
-  if(next) load(next.id); else if(mine){ stack = []; render(); refreshList().catch(()=>{}); } else refreshList().catch(()=>{});
-}
-function newTab(){                            // a blank page: the reply becomes the first prompt of a new session
-  stack = [{id:"new", session:"", source:"new", title:"New session", ts:"", text:"# New session\n\nType or speak your prompt, then send. It starts in `" + cfg.new_dir + "` and its answer opens as a new tab."}];
-  sent = false; page = 0; render(); $("overall").value = store.get("rd:draft:new") || ""; grow(); refreshList().catch(()=>{}); $("overall").focus();
+  unread.delete(k);
+  try { await api("/api/close", {key:k}); await refreshList(); } catch(e){ return; }
+  if(!mine) return;
+  const next = docList.find(d => keyOf(d) === tabKeys[Math.min(i, tabKeys.length-1)]);
+  if(next) load(next.id); else { stack = []; render(); refreshList().catch(()=>{}); }
 }
 function notice(){                            // n opens the newest unread session
   const d = docList.find(d => unread.has(keyOf(d)));
@@ -243,20 +213,18 @@ async function api(path, body){
   if(!r.ok) throw new Error(r.status);
   return r.json();
 }
-function draft(){ if(doc) store.set("rd:draft:" + keyOf(doc), $("overall").value); grow(); }
-function grow(){ const o = $("overall"); o.style.height = "auto"; o.style.height = Math.min(o.scrollHeight + 2, 200) + "px"; pages(); }
 function show(d){
-  stack = [d]; sent = false; bannerGoto = null; page = 0;
-  unread.delete(keyOf(d)); $("banner").style.display = "none";
-  render(); $("overall").value = store.get("rd:draft:" + keyOf(d)) || ""; grow();
+  stack = [d]; page = 0;
+  unread.delete(keyOf(d));
+  render();
   refreshList().then(() => { notice(); if(earlierDoc() && !$("earlier")) render(); }).catch(()=>{});
 }
 async function load(id){ try { show(await api("/api/doc" + (id ? "?id=" + encodeURIComponent(id) : ""))); } catch(e){} }
 async function arrived(id){
   if(stack.some(d => d.id === id)) return;
   let d; try { d = await api("/api/doc?id=" + encodeURIComponent(id)); } catch(e){ return; }
-  delete waiting[keyOf(d)]; if(doc && doc.id === "new" && sent) delete waiting.new;
-  const here = !doc || keyOf(d) === keyOf(doc) || (doc.id === "new" && sent);
+  delete waiting[keyOf(d)];
+  const here = !doc || keyOf(d) === keyOf(doc);
   if(here || (follow && Date.now() - lastTouch > 45000)){ show(d); return; }
   unread.add(keyOf(d)); refreshList().then(notice).catch(()=>{});          // you are reading something else: mark it, don't switch
 }
@@ -272,153 +240,17 @@ async function focusOn(f){
 }
 async function pasteText(text){
   if(!text || !text.trim()) return;
-  try { show(await api("/api/paste", {text})); } catch(e){ status("Paste failed"); }
+  try { show(await api("/api/paste", {text})); } catch(e){}
 }
-
-/* ---------- reply ---------- */
-async function toClipboard(text){
-  try { await navigator.clipboard.writeText(text); return true; } catch(e){}
-  const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
-  let ok = false; try { ok = document.execCommand("copy"); } catch(e){}
-  ta.remove(); return ok;
-}
-async function reply(direct){
-  const prompt = $("overall").value.trim();
-  if(!doc) return;
-  if(!prompt){ status("Nothing to send yet"); return; }
-  if(doc.id === "new"){
-    try { await api("/api/new", {prompt}); } catch(e){ status("Could not start a session"); return; }
-    sent = true; $("overall").value = ""; draft(); waiting.new = {prompt, t0:Date.now()}; render(); goPage(pageCount()-1); return;
-  }
-  direct = direct && cfg.send && !!doc.session;
-  const name = nameOf(doc).split("/").pop();
-  if(direct){ try { await api("/api/send", {id:doc.id, prompt}); } catch(e){ status("Could not send — is this session still answering?"); return; } }
-  else if(!(await toClipboard(prompt))){ status("Copy failed"); return; }
-  api("/api/save", {source: doc.source + " · " + name, prompt, text: stack.map(d => d.text).join("\n\n---\n\n")}).catch(()=>{});
-  sent = true;
-  if(direct){ $("overall").value = ""; draft(); waiting[keyOf(doc)] = {prompt, t0:Date.now()}; render(); goPage(pageCount()-1); refreshList().catch(()=>{}); }
-  else status("Copied — paste into: " + name);
-}
-
-/* ---------- voice ---------- */
-// Speaking adds to the reply. The send word, said on its own, sends it.
-function applyVoice(text){
-  text = text.replace(/\s+/g," ").trim(); if(!text || !doc) return;
-  if(cfg.send_word && text.replace(/[\s.,!?。]+/g,"").toLowerCase() === cfg.send_word.replace(/\s+/g,"").toLowerCase()){ reply(true); return; }
-  const o = $("overall"); o.value = (o.value.trim() ? o.value.trim() + " " : "") + text; sent = false; draft(); o.scrollTop = o.scrollHeight;
-}
-function heard(t){ const h = $("heard"); h.style.display = t === null ? "none" : "block"; h.innerHTML = t || ""; pages(); }
-let rec = null, micOn = false, pendingSpeech = "";
-// Two recognizers can run together. The browser's own is instant but rough: it
-// shows the live text. If the server has a transcribe command, each phrase is
-// also recorded and transcribed there, and that text is what gets written;
-// without one, the browser's text is written.
-let whisperOn = false, actx = null, astream = null, anode = null;
-let seg = [], pre = [], inSpeech = false, quietMs = 0, talkMs = 0, floor = 0.004, txQueue = Promise.resolve(), txPending = 0;
-function micLabel(){ if(micOn) $("mic").textContent = "● Listening" + (txPending ? " · writing…" : ""); }
-// Some browsers (Safari) end a phrase at a pause without ever marking it final,
-// so words still waiting are kept here and written when recognition stops or starts over.
-function flushSpeech(){ const t = pendingSpeech.trim(); pendingSpeech = ""; if(t && !whisperOn) applyVoice(t); }
-function toWav(chunks, rate){                   // mono 16 kHz 16-bit
-  const total = chunks.reduce((n,c) => n + c.length, 0), all = new Float32Array(total); let o = 0;
-  chunks.forEach(c => { all.set(c, o); o += c.length; });
-  const step = rate / 16000, n = Math.floor(total / step), buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
-  const str = (p,t) => { for(let i = 0; i < t.length; i++) v.setUint8(p+i, t.charCodeAt(i)); };
-  str(0,"RIFF"); v.setUint32(4, 36 + n*2, true); str(8,"WAVEfmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
-  v.setUint32(24,16000,true); v.setUint32(28,32000,true); v.setUint16(32,2,true); v.setUint16(34,16,true); str(36,"data"); v.setUint32(40, n*2, true);
-  for(let i = 0; i < n; i++){
-    const from = Math.floor(i*step), to = Math.max(from+1, Math.floor((i+1)*step)); let sum = 0;
-    for(let k = from; k < to; k++) sum += all[k];
-    v.setInt16(44 + i*2, Math.max(-1, Math.min(1, sum/(to-from))) * 32767, true);
-  }
-  return buf;
-}
-function cutSegment(rate){
-  const chunks = seg, talked = talkMs; seg = []; inSpeech = false; quietMs = 0; talkMs = 0;
-  if(talked < 250) return;
-  const wav = toWav(chunks, rate); txPending++; micLabel();
-  txQueue = txQueue.then(async () => {
-    try {
-      const r = await fetch("/api/transcribe", {method:"POST", headers:{"Content-Type":"audio/wav"}, body:wav});
-      const t = ((await r.json()).text || "").replace(/\s+/g," ").trim();
-      if(t && !/^[\[(].*[\])]$/.test(t)){ applyVoice(t); heard(""); }
-    } catch(e){}
-    txPending--; micLabel();
-  });
-}
-function feedAudio(x, rate){                    // cut the recording into phrases at pauses
-  let sum = 0; for(let i = 0; i < x.length; i++) sum += x[i]*x[i];
-  const rms = Math.sqrt(sum / x.length), ms = x.length / rate * 1000, loud = rms > Math.max(0.01, floor*3);
-  if(!inSpeech){
-    if(!loud) floor = floor*0.95 + rms*0.05;
-    pre.push(x); while(pre.length*ms > 400) pre.shift();
-    if(loud){ inSpeech = true; seg = pre; pre = []; quietMs = 0; talkMs = ms; }
-    return;
-  }
-  seg.push(x); if(loud){ quietMs = 0; talkMs += ms; } else quietMs += ms;
-  if(quietMs >= 900 || seg.length*ms >= 28000) cutSegment(rate);
-}
-async function startCapture(){
-  try {
-    astream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}});
-    if(!micOn){ astream.getTracks().forEach(t => t.stop()); astream = null; return; }
-    actx = new (window.AudioContext || window.webkitAudioContext)();
-    anode = actx.createScriptProcessor(4096, 1, 1);
-    anode.onaudioprocess = e => feedAudio(new Float32Array(e.inputBuffer.getChannelData(0)), actx.sampleRate);
-    actx.createMediaStreamSource(astream).connect(anode); anode.connect(actx.destination);
-    seg = []; pre = []; inSpeech = false; whisperOn = true;
-  } catch(e){ whisperOn = false; status("Recording was not allowed — using the browser's recognition only"); }
-}
-function stopCapture(){
-  if(whisperOn && inSpeech && actx) cutSegment(actx.sampleRate);
-  whisperOn = false;
-  if(anode){ anode.onaudioprocess = null; try { anode.disconnect(); } catch(e){} anode = null; }
-  if(astream){ astream.getTracks().forEach(t => t.stop()); astream = null; }
-  if(actx){ try { actx.close(); } catch(e){} actx = null; }
-}
-function micStop(){ micOn = false; flushSpeech(); stopCapture(); if(rec){ try { rec.stop(); } catch(e){} } $("mic").classList.remove("on"); $("mic").textContent = "🎙 Voice"; heard(null); }
-function micStart(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR && !cfg.transcribe){ status("This browser has no speech recognition"); return; }
-  rec = null;
-  if(SR){
-    rec = new SR(); rec.continuous = true; rec.interimResults = true;
-    if(cfg.speech_lang) rec.lang = cfg.speech_lang;
-    rec.onresult = e => {
-      let interim = "";
-      for(let k = e.resultIndex; k < e.results.length; k++){
-        const r = e.results[k], t = r[0].transcript;
-        if(r.isFinal){ if(!whisperOn) applyVoice(t); } else interim += t;
-      }
-      if(pendingSpeech && interim && interim.length < pendingSpeech.length / 2 && !pendingSpeech.startsWith(interim.slice(0,4))) flushSpeech();
-      pendingSpeech = interim; heard(esc(interim));
-    };
-    rec.onerror = e => { if((e.error === "not-allowed" || e.error === "service-not-allowed") && !cfg.transcribe){ micStop(); status("Microphone or speech recognition was not allowed"); } };
-    rec.onend = () => { flushSpeech(); if(micOn){ try { rec.start(); } catch(e){} } };
-    try { rec.start(); } catch(e){ if(!cfg.transcribe){ status("Could not start voice input"); return; } }
-  }
-  micOn = true; pendingSpeech = "";
-  $("mic").classList.add("on"); micLabel(); heard("");
-  if(cfg.transcribe) startCapture();
-}
-function micToggle(){ micOn ? micStop() : micStart(); }
 
 /* ---------- input ---------- */
-let replyOn = false;                          // the reply box exists only when sending is set up
 ["keydown","wheel","pointerdown"].forEach(t => document.addEventListener(t, touch, {passive:true, capture:true}));
 document.addEventListener("keydown", e => {
-  if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ e.preventDefault(); reply(!e.shiftKey); return; }
-  const inField = e.target.tagName === "TEXTAREA";
-  if(e.key === "Escape" && inField){ e.target.blur(); return; }
-  if(inField || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if(e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
   const c = e.code, go = f => { e.preventDefault(); f(); };
   if(c === "ArrowRight" || c === "Space" || c === "KeyJ" || c === "PageDown" || c === "ArrowDown") return go(() => goPage(page + (e.shiftKey && c === "Space" ? -1 : 1)));
   if(c === "ArrowLeft" || c === "KeyK" || c === "PageUp" || c === "ArrowUp") return go(() => goPage(page - 1));
-  if((c === "KeyO" || c === "Enter") && replyOn) return go(() => $("overall").focus());
   if(c === "KeyF") return go(() => setFollow(!follow));
-  if(c === "KeyV" && replyOn) return go(micToggle);
-  if(c === "KeyT" && cfg.new) return go(newTab);
-  if(c === "KeyW" && doc && doc.id === "new") return go(() => load(""));
   if(c === "KeyW" && doc) return go(() => closeTab(keyOf(doc)));
   if(c === "KeyN" && pendingId) return go(() => load(pendingId));
   if(c === "BracketLeft" || c === "BracketRight") return go(() => switchSession(c === "BracketLeft" ? -1 : 1));
@@ -432,24 +264,15 @@ book.addEventListener("wheel", e => {            // a swipe or wheel turns the p
   wheelAt = now; goPage(page + (d > 0 ? 1 : -1));
 }, {passive:false});
 document.addEventListener("paste", e => {
-  if(e.target.tagName === "TEXTAREA") return;
   const t = (e.clipboardData || window.clipboardData).getData("text");
   if(t){ e.preventDefault(); pasteText(t); }
 });
 window.addEventListener("resize", pages);
 $("prev").onclick = () => goPage(page - 1);
 $("next").onclick = () => goPage(page + 1);
-$("copy").onclick = () => reply(false);
-$("send").onclick = () => reply(true);
-$("mic").onclick = micToggle;
 $("follow").onclick = () => setFollow(!follow);
-$("banner").onclick = () => { if(bannerGoto) goPage(pageOf(bannerGoto)); bannerGoto = null; $("banner").style.display = "none"; };
-$("overall").oninput = () => { sent = false; draft(); };
 
 (async function init(){
-  try { cfg = await api("/api/config"); } catch(e){}
-  if(!cfg.send) $("send").style.display = "none";
-  replyOn = !!(cfg.send || cfg.new || cfg.reply); if(!replyOn) $("foot").style.display = "none";
   setFollow(follow);
   await load("");
   const es = new EventSource("/events");
