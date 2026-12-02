@@ -27,31 +27,22 @@ DEFAULTS = {
     "port": 4747,
     "data_dir": "~/Documents/reading-desk-notes",
     "keep": 30,
-    "prompt_header": (
-        "Feedback on your previous response. "
-        "Each item quotes the start of the passage it refers to."
-    ),
-    "overall_label": "Overall",
-    "marks": [
-        {"key": "d", "id": "disagree", "label": "Disagree"},
-        {"key": "q", "id": "question", "label": "Question"},
-        {"key": "a", "id": "agree", "label": "Agree"},
-        {"key": "e", "id": "expand", "label": "Explain more"},
-        {"key": "c", "id": "comment", "label": "Comment"},
-    ],
-    # Voice: language for speech recognition ("" = browser default), the mark
-    # used when you speak a note without naming a mark, and the word that
-    # switches dictation to the overall comment.
+    # Voice: language for speech recognition ("" = browser default).
     "speech_lang": "",
-    "default_mark": "comment",
-    "overall_word": "overall",
-    # Voice: when no number is spoken, find the block being talked about by
-    # the words it shares with what you say, and highlight it as you speak.
-    "voice_find": True,
     # Voice: a command that turns a WAV file into text on stdout, as a list with
     # {wav} where the file goes, e.g. ["whisper-cli", "-m", "~/models/ggml-large-v3-turbo.bin",
     # "-l", "auto", "-nt", "-np", "-f", "{wav}"]. Empty = use the browser's recognition only.
     "transcribe_cmd": [],
+    # Send: the command that hands your prompt (on stdin) to the session the
+    # response came from; it runs in that session's folder. [] = copy only.
+    # The word that sends when spoken on its own, and the longest a run may take.
+    "send_cmd": ["claude", "-p", "--resume", "{session}"],
+    # New session: the command that starts one from your prompt (on stdin), and
+    # the folder it runs in.
+    "new_cmd": ["claude", "-p", "--output-format", "json"],
+    "new_dir": "~",
+    "send_word": "send",
+    "send_timeout": 1800,
     # Extra folders a hook's transcript_path may point into (besides ~/.claude).
     "transcript_roots": [],
     # On start, load the last answer of sessions active in the past N hours
@@ -79,6 +70,87 @@ LOCK = threading.Lock()
 TRANSCRIBE_LOCK = threading.Lock()
 LISTENERS = []
 COUNTER = [0]
+SENDING = {}  # session id -> time the prompt was sent
+STATE_PATH = CONFIG_PATH.parent / "state.json"
+try:
+    CLOSED = json.loads(STATE_PATH.read_text(encoding="utf-8")).get("closed", {})
+except (OSError, ValueError):
+    CLOSED = {}  # session id -> time its tab was closed
+
+
+def notify(msg):
+    with LOCK:
+        listeners = list(LISTENERS)
+    for q in listeners:
+        q.put(msg)
+
+
+def close_tab(key):
+    """Drop a session's responses; it comes back only if it answers again."""
+    with LOCK:
+        keep = [d for d in DOCS if (d["session"] or d["id"]) != key]
+        DOCS.clear()
+        DOCS.extend(keep)
+        CLOSED[key] = time.time()
+        for k in sorted(CLOSED, key=CLOSED.get)[:-200]:
+            del CLOSED[k]
+        try:
+            STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            STATE_PATH.write_text(json.dumps({"closed": CLOSED}), encoding="utf-8")
+        except OSError:
+            pass
+    notify("!")
+
+
+def latest_id(session):
+    with LOCK:
+        return next((d["id"] for d in reversed(DOCS) if d["session"] == session), None)
+
+
+def new_session(prompt):
+    """Start a session from a prompt; its answer shows up as a new tab."""
+    cwd = str(Path(CFG["new_dir"]).expanduser())
+    session, text = "", ""
+    try:
+        out = subprocess.run([os.path.expanduser(a) for a in CFG["new_cmd"]], input=prompt.encode("utf-8"),
+                             capture_output=True, cwd=cwd if os.path.isdir(cwd) else None,
+                             timeout=float(CFG["send_timeout"]))
+        text = out.stdout.decode("utf-8", "ignore").strip()
+        try:
+            d = json.loads(text)
+            session, text = str(d.get("session_id") or ""), str(d.get("result") or "")
+        except ValueError:
+            pass
+        if out.returncode != 0:
+            text = "**Could not start a session** (exit %d)\n\n~~~text\n%s\n~~~" % (
+                out.returncode, (out.stderr.decode("utf-8", "ignore").strip() or text)[-2000:])
+    except (OSError, subprocess.SubprocessError) as e:
+        text = "**Could not start a session**\n\n~~~text\n%s\n~~~" % e
+    time.sleep(2)  # give the hook a moment to deliver the answer itself
+    if not session or latest_id(session) is None:
+        add_doc(text, "claude-code", cwd, session)
+
+
+def send_prompt(doc, prompt):
+    """Run the send command; the answer normally comes back through the hook."""
+    session, cwd = doc["session"], doc["cwd"]
+    before = latest_id(session)
+    try:
+        args = [os.path.expanduser(a).replace("{session}", session) for a in CFG["send_cmd"]]
+        out = subprocess.run(args, input=prompt.encode("utf-8"), capture_output=True,
+                             cwd=cwd if os.path.isdir(cwd) else None, timeout=float(CFG["send_timeout"]))
+        text = out.stdout.decode("utf-8", "ignore").strip()
+        if out.returncode != 0:
+            text = "**Send failed** (exit %d)\n\n~~~text\n%s\n~~~" % (
+                out.returncode, (out.stderr.decode("utf-8", "ignore").strip() or text)[-2000:])
+    except (OSError, subprocess.SubprocessError) as e:
+        text = "**Send failed**\n\n~~~text\n%s\n~~~" % e
+    time.sleep(2)  # give the hook a moment to deliver the answer itself
+    with LOCK:
+        SENDING.pop(session, None)
+    if latest_id(session) == before:
+        add_doc(text, doc["source"], cwd, session, doc["title"])
+    notify("!")
 
 
 def add_doc(text, source, cwd="", session="", title="", ts=None):
@@ -203,6 +275,8 @@ def load_recent():
     files = [(f.stat().st_mtime, f) for f in root.glob("*/*.jsonl")]
     files = sorted(x for x in files if x[0] >= cutoff)[-int(CFG.get("recent_max") or 10):]
     for mtime, f in files:
+        if CLOSED.get(f.stem, 0) >= mtime:
+            continue
         rows = read_rows(f) or []
         starts = [i for i, d in enumerate(rows) if real_prompt(d)]
         texts, end = [], len(rows)
@@ -245,32 +319,17 @@ def safe_name(s, fallback):
     return s or fallback
 
 
-def topics():
-    d = Path(CFG["data_dir"])
-    if not d.is_dir():
-        return []
-    return sorted(p.name for p in d.iterdir() if p.is_dir() and not p.name.startswith("."))
-
-
 def save_record(body):
-    topic = safe_name(body.get("topic"), "inbox")
-    folder = Path(CFG["data_dir"]) / topic
+    folder = Path(CFG["data_dir"]) / "inbox"
     folder.mkdir(parents=True, exist_ok=True)
-    blocks = body.get("blocks") or []
-    title = safe_name(re.sub(r"^[#>\-*\s]+", "", (blocks[0] if blocks else "")), "response")
+    text = str(body.get("text") or "")
+    first = next((l for l in text.splitlines() if l.strip()), "")
+    title = safe_name(re.sub(r"^[#>\-*\s]+", "", first), "response")
     path = folder / ("%s %s.md" % (time.strftime("%Y-%m-%d_%H%M%S"), title[:40]))
-    out = ["# " + title, ""]
-    out += ["- date: " + time.strftime("%Y-%m-%d %H:%M"), "- topic: " + topic]
+    out = ["# " + title, "", "- date: " + time.strftime("%Y-%m-%d %H:%M")]
     if body.get("source"):
         out.append("- source: " + str(body["source"]))
-    out += ["", "## My feedback", ""]
-    for m in body.get("marks") or []:
-        out.append("- **[%s] %s**: %s" % (m.get("n"), m.get("label", ""), (m.get("note") or "").strip()))
-    if (body.get("overall") or "").strip():
-        out.append("- **%s**: %s" % (CFG["overall_label"], body["overall"].strip()))
-    out += ["", "## Prompt", "", "~~~text", body.get("prompt", ""), "~~~", "", "## Response", ""]
-    for i, b in enumerate(blocks, 1):
-        out += ["`[%d]`" % i, "", b, ""]
+    out += ["", "## My reply", "", str(body.get("prompt") or "").strip(), "", "## Response", "", text, ""]
     path.write_text("\n".join(out), encoding="utf-8")
     return str(path)
 
@@ -318,21 +377,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (HERE / "index.html").read_bytes(), "text/html")
         if u.path == "/api/config":
             return self.send(200, {
-                "marks": CFG["marks"],
-                "prompt_header": CFG["prompt_header"],
-                "overall_label": CFG["overall_label"],
                 "speech_lang": CFG["speech_lang"],
-                "default_mark": CFG["default_mark"],
-                "overall_word": CFG["overall_word"],
-                "voice_find": CFG["voice_find"],
                 "transcribe": bool(CFG.get("transcribe_cmd")),
-                "topics": topics(),
+                "send": bool(CFG.get("send_cmd")),
+                "send_word": CFG["send_word"],
+                "new": bool(CFG.get("new_cmd")),
+                "new_dir": os.path.basename(str(Path(CFG["new_dir"]).expanduser())),
             })
         if u.path == "/api/docs":
             with LOCK:
                 items = [
                     {"id": d["id"], "ts": d["ts"], "source": d["source"], "session": d["session"],
-                     "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70]}
+                     "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70],
+                     "busy": d["session"] in SENDING}
                     for d in reversed(DOCS)
                 ]
             return self.send(200, items)
@@ -388,6 +445,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/paste":
             doc = add_doc(body.get("text"), "paste")
             return self.send(200 if doc else 400, doc or {"error": "empty"})
+        if path == "/api/close":
+            close_tab(str(body.get("key") or ""))
+            return self.send(200, {"ok": True})
+        if path == "/api/new":
+            prompt = (body.get("prompt") or "").strip()
+            if not prompt or not CFG.get("new_cmd"):
+                return self.send(409, {"error": "cannot start"})
+            threading.Thread(target=new_session, args=(prompt,), daemon=True).start()
+            return self.send(200, {"ok": True})
+        if path == "/api/send":
+            prompt = (body.get("prompt") or "").strip()
+            with LOCK:
+                doc = next((d for d in DOCS if d["id"] == body.get("id")), None)
+                ok = bool(doc and doc["session"] and prompt and CFG.get("send_cmd") and doc["session"] not in SENDING)
+                if ok:
+                    SENDING[doc["session"]] = time.time()
+            if not ok:
+                return self.send(409, {"error": "cannot send"})
+            threading.Thread(target=send_prompt, args=(doc, prompt), daemon=True).start()
+            notify("!")
+            return self.send(200, {"ok": True})
         if path == "/api/save":
             try:
                 return self.send(200, {"path": save_record(body)})

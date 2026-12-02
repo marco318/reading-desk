@@ -3,10 +3,10 @@
 A local page for reading an LLM's response and answering it properly.
 
 Chat makes you read a long answer and write your reply at the same time. This
-splits the two. The response opens as numbered blocks. You mark the blocks you
-disagree with, have a question about, or want explained, add a note to each,
-and get one prompt that carries all of it. Every round is also saved as a
-Markdown file, so the exchange leaves a record you can reread.
+splits the two. The response fills a second screen as pages you turn, you
+answer by typing or by voice, and the reply goes straight back to the session
+it came from. Every round is also saved as a Markdown file, so the exchange
+leaves a record you can reread.
 
 It sits outside any one tool: text comes in, text goes out.
 
@@ -52,38 +52,42 @@ at the top has one row per session right away.
 
 ## Use
 
+The response fills the screen in columns, and you turn pages instead of
+scrolling. Your reply goes in the one box at the bottom.
+
 | Key | Action |
 |---|---|
-| `j` / `k` or arrows | Move between blocks |
-| `d` `q` `a` `e` | Mark the block: Disagree, Question, Agree, Explain more |
-| `Enter` | Edit the note on the current block |
-| `u` | Remove the mark |
-| `c` | Mark as a plain comment |
-| `o` | Overall comment |
+| `→` / `space` / `j` | Next page |
+| `←` / `k` | Previous page |
+| `o` or `Enter` | Write the reply |
 | `v` | Voice on / off |
+| `⌘Enter` | Send the reply to the session the response came from |
+| `⇧⌘Enter` | Copy the reply instead (to paste into another app) |
 | `[` / `]` | Previous / next session tab |
 | `n` | Open the newest unread session |
-| `Esc` | Leave a text field |
-| `⌘Enter` | Copy the prompt and save the record |
+| `t` | New session |
+| `w` | Close the tab |
+| `Esc` | Leave the reply box |
 
-Clicking works too.
+**Send.** The reply is handed to `claude -p --resume <session>` in that
+session's folder, and the answer comes back to the same tab. Headless runs
+cannot ask for permissions, so tools you have not already allowed are refused.
+If the same session is also open in a terminal or the desktop app, that window
+will not show the new turns. Responses that were pasted in have no session, so
+they can only be copied.
 
-**Voice.** Press `v` or the Voice button and speak: a block number, a mark name,
-then your note, for example "block 3 disagree, floating-rate bonds behave
-differently". The page jumps to the block, marks it, and writes the note as you
-talk. Leave out the number to keep adding to the current block; start with the
-overall word to add to the overall comment. You can also skip the number and
-just talk about a passage using a couple of its own words ("the part about
-floating-rate bonds..."): the matching block gets a dashed outline while you
-speak and takes the note when the phrase ends (`voice_find`, on by default). It uses the browser's speech
-recognition (Safari and Chrome), in the language set by `speech_lang`. Mark
-names are whatever labels your config gives them, so they can be in any language.
+**New session.** The `+` tab starts a session from your first prompt, in the
+folder set by `new_dir`.
+
+**Voice.** Press `v` and talk; what you say is added to the reply. Say the send
+word (`send_word`) on its own to send. It uses the browser's speech recognition
+(Safari and Chrome), in the language set by `speech_lang`.
 
 **Better transcription (optional).** The browser's recognition is instant but
 rough, and weak when languages mix. If you set `transcribe_cmd` to a command
 that prints the text of a WAV file, each phrase (cut at a pause of about a
 second) is recorded and transcribed by it, and that text is what gets written;
-the browser's text is then only the live preview and outline. With
+the browser's text is then only the live preview. With
 [whisper.cpp](https://github.com/ggerganov/whisper.cpp):
 
 ```json
@@ -93,46 +97,35 @@ the browser's text is then only the live preview and outline. With
 
 The audio goes only to that command on your machine and is deleted after.
 
-Text size: use the browser's zoom (`⌘+` / `⌘-`).
+**Sessions.** Each session is a tab, named by the session's title. Responses
+from the same session follow one another until you reply; the next response
+then starts fresh ("Show earlier response" brings the previous one back). A
+response from another session never replaces what you are reading: its tab gets
+a ●. A closed tab comes back only if that session answers again.
 
-Responses from the same session stack on one page, oldest first, until you
-send feedback; the next response then starts a fresh page ("Show earlier
-response" brings the previous one back). A turn that wrote several pieces of
-text arrives as one response. Each session is a tab at the top, named by the
-session's title. A response from another session never replaces
-what you are reading: its tab gets a ● (`n` opens the newest one).
-Marks are kept per response, so switching away loses nothing.
-
-The prompt looks like this:
-
-```text
-Feedback on your previous response. Each item quotes the start of the passage it refers to.
-
-[3] Disagree — "Price and yield move in opposite directions."
-Not always. What about floating-rate bonds?
-
-Overall: Shorter next time.
-```
+Text size: use the browser's zoom (`⌘+` / `⌘-`). Each reply and the response it
+answers are saved as Markdown in `data_dir/inbox/`.
 
 ## Your settings stay out of the repo
 
 Copy `config.example.json` to `~/.config/reading-desk/config.json` and edit it:
-the notes folder, the mark types and their keys, and the wording of the prompt
-(any language). Records are written to `data_dir/inbox/`.
+the notes folder, the speech language, the send word, and the commands used to
+send, start a session, and transcribe.
 
 ## Scope
 
 The server listens on 127.0.0.1 only and rejects requests from other origins.
-Nothing is sent anywhere. Recent responses are held in memory and are gone when
+Nothing leaves your machine except what the send command itself sends. Recent responses are held in memory and are gone when
 the server stops; saved records are the files in `data_dir`.
 
-Not built yet: sending the prompt straight back to a Claude Code session,
-sending by voice, showing what changed between two responses.
+Not built yet: showing what changed between two responses. An earlier version
+had per-block marks; they were dropped because they took space away from the
+text.
 
 ## Credit
 
-The loop (open the last response, mark it, send the marks back as one message)
-comes from [Plannotator](https://github.com/backnotprop/plannotator). This is a
+The loop (open the last response outside the chat, answer it there, send the
+answer back) comes from [Plannotator](https://github.com/backnotprop/plannotator). This is a
 much smaller take on it, for reading and study instead of plan and code review.
 
 MIT License.

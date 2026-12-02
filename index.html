@@ -6,96 +6,92 @@
 <title>reading-desk</title>
 <style>
 :root{
-  --bg:#faf9f5; --fg:#1f1e1b; --muted:#8b867c; --line:#e3dfd6; --cur:#f3efe3; --card:#ffffff; --accent:#2f6fde;
-  --m0:#cf4a3f; --m1:#c48a14; --m2:#2e9460; --m3:#3b78d8; --m4:#8a57c9; --m5:#5d6470;
-  --fs:19px;
+  --bg:#faf9f5; --fg:#1f1e1b; --muted:#8b867c; --line:#e3dfd6; --cur:#f3efe3; --card:#ffffff; --accent:#2f6fde; --m0:#cf4a3f;
+  --fs:17px;
 }
 @media (prefers-color-scheme: dark){
   :root{ --bg:#181716; --fg:#e8e5de; --muted:#8e887d; --line:#35322e; --cur:#262422; --card:#211f1d; --accent:#7aa7f5; }
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg)}
-body{font:var(--fs)/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif;padding-bottom:11em}
-button,input,select,textarea{font:inherit;color:inherit}
-header{position:sticky;top:0;z-index:5;display:flex;gap:.5em;align-items:center;flex-wrap:wrap;
-  padding:.45em .8em;background:var(--bg);border-bottom:1px solid var(--line);font-size:14px}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg)}
+body{display:flex;flex-direction:column;font:var(--fs)/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif}
+button,textarea{font:inherit;color:inherit}
+header{flex:none;display:flex;gap:.5em;align-items:center;padding:.4em .8em 0;border-bottom:1px solid var(--line);font-size:14px}
 #tabs{display:flex;gap:3px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
-#tabs .tab{flex:0 1 13em;min-width:4.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;color:var(--muted);border-radius:8px 8px 0 0}
-#tabs .tab.on{color:inherit;font-weight:600;border-color:var(--accent);border-bottom-width:3px}
+#tabs .tab{position:relative;flex:0 1 13em;min-width:4.5em;padding-right:1.6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;color:var(--muted);border-radius:8px 8px 0 0;border-bottom:0}
+#tabs .tab.on{color:inherit;font-weight:600;border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
 #tabs .tab.new::before{content:"● ";color:var(--accent)}
-header input{width:10em}
-header select,header input,header button,footer button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em}
-header button,footer button,.mk button{cursor:pointer}
-#banner{display:none;background:var(--accent);color:#fff;border:0}
-main{max-width:none;margin:0 auto;padding:1em .6em}
-#empty{color:var(--muted);text-align:center;padding:5em 1em}
-.b{display:grid;grid-template-columns:2.4em minmax(0,1fr);column-gap:.5em;padding:.2em .5em .2em .3em;
-  border-left:4px solid transparent;border-radius:5px;cursor:pointer}
-.b.cur{background:var(--cur)}
-.b.cand{outline:2px dashed var(--accent);outline-offset:-2px}
-.b.marked{border-left-color:var(--mc)}
-.n{color:var(--muted);font-size:.72em;text-align:right;padding-top:.45em;user-select:none;font-variant-numeric:tabular-nums}
-.c{min-width:0;overflow-wrap:anywhere}
-.c h1,.c h2,.c h3,.c h4{margin:.5em 0 .1em;line-height:1.3}
-.c h1{font-size:1.45em}.c h2{font-size:1.25em}.c h3{font-size:1.1em}.c h4{font-size:1em}
-.c p{margin:.25em 0}
-.c .li{display:flex;gap:.5em}
-.c .li>span:first-child{color:var(--muted);flex:none;min-width:1.1em}
-.c pre{margin:.3em 0;padding:.6em .8em;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow-x:auto;font-size:.82em;line-height:1.5}
+#tabs .tab.busy::before{content:"⏳ "}
+#tabs .tab .x{position:absolute;right:.3em;top:50%;transform:translateY(-50%);padding:0 .25em;border-radius:4px;opacity:.45}
+#tabs .tab .x:hover{opacity:1;background:var(--line)}
+header button,footer button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.3em .55em;cursor:pointer;white-space:nowrap}
+#banner{display:none;background:var(--accent);color:#fff;border:0;margin-bottom:.3em}
+/* The response is laid out like a book: columns fill the screen, and you turn pages instead of scrolling. */
+main{flex:1;min-height:0;padding:.9em 1.3em .6em}
+#book{position:relative;height:100%;overflow:hidden;column-width:25em;column-gap:2.6em;column-fill:auto;column-rule:1px solid var(--line);overflow-wrap:anywhere}
+#empty{color:var(--muted);text-align:center;padding:5em 1em;column-span:all}
+.c h1,.c h2,.c h3,.c h4{margin:.7em 0 .2em;line-height:1.3;break-after:avoid}
+.c h1{font-size:1.35em}.c h2{font-size:1.2em}.c h3{font-size:1.08em}.c h4{font-size:1em}
+.c>:first-child{margin-top:0}
+.c p{margin:.35em 0;orphans:2;widows:2}
+.c .li{display:flex;gap:.45em;margin:.15em 0;break-inside:avoid}
+.c .li>span:first-child{color:var(--muted);flex:none;min-width:1em}
+.c pre{margin:.4em 0;padding:.5em .7em;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow-x:auto;font-size:.8em;line-height:1.45;break-inside:avoid}
 .c code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 .25em}
 .c pre code{border:0;padding:0;background:none;font-size:1em}
-.c blockquote{margin:.3em 0;padding-left:.8em;border-left:3px solid var(--line);color:var(--muted)}
-.c .tw{overflow-x:auto}
-.c table{border-collapse:collapse;font-size:.88em;margin:.3em 0}
-.c th,.c td{border:1px solid var(--line);padding:.3em .55em;text-align:left;vertical-align:top}
+.c blockquote{margin:.4em 0;padding-left:.8em;border-left:3px solid var(--line);color:var(--muted)}
+.c .tw{overflow-x:auto;break-inside:avoid}
+.c table{border-collapse:collapse;font-size:.85em;margin:.4em 0}
+.c th,.c td{border:1px solid var(--line);padding:.25em .5em;text-align:left;vertical-align:top}
 .c th{background:var(--card)}
 .c a{color:var(--accent)}
-.hr{padding:0 1em}.hr hr{border:0;border-top:1px solid var(--line);margin:.8em 0}
-.sep{display:flex;align-items:center;gap:.8em;margin:1.6em 0 .6em;color:var(--muted);font-size:13px}
+.c hr{border:0;border-top:1px solid var(--line);margin:.7em 0}
+.sep{display:flex;align-items:center;gap:.8em;margin:1.2em 0 .6em;color:var(--muted);font-size:13px;break-after:avoid}
 .sep::before,.sep::after{content:"";flex:1;border-top:2px solid var(--line)}
-#earlier{display:block;margin:0 auto 1em;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:.2em 1em;cursor:pointer}
-.mk{grid-column:2;display:flex;flex-wrap:wrap;gap:.35em;align-items:center;margin:.25em 0 .35em;font-size:14px}
-.mk button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:.12em .7em}
-.mk button.on{background:var(--mc);border-color:var(--mc);color:#fff}
-.mk kbd{font:inherit;opacity:.55;margin-left:.35em;font-size:.85em}
-.mk textarea,footer textarea{flex:1 1 100%;width:100%;resize:vertical;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4em .6em;font-size:16px;line-height:1.5}
-footer{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:.5em .8em;font-size:14px}
-footer .row{max-width:none;margin:0 auto;display:flex;gap:.6em;align-items:center}
-footer .row+.row{margin-top:.4em}
-#status{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#copy{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;white-space:nowrap}
-#mic{font-size:16px;font-weight:600;white-space:nowrap;padding:.45em .9em}
+#earlier{display:block;margin:0 0 .8em;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:.15em 1em;cursor:pointer}
+footer{flex:none;border-top:1px solid var(--line);padding:.45em .8em;font-size:14px}
+footer .row{display:flex;gap:.5em;align-items:flex-end}
+#overall{flex:1;min-width:0;resize:none;max-height:9em;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4em .6em;font-size:16px;line-height:1.45}
+#send{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+#mic{font-weight:600}
 #mic.on{background:var(--m0);border-color:var(--m0);color:#fff;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.6}}
-#heard{display:none;max-width:none;margin:0 auto .4em;padding:.4em .7em;border-radius:6px;background:var(--cur);font-size:16px;min-height:2.2em}
-#heard b{color:var(--m0)}
+#pg{color:var(--muted);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:center;align-self:center}
+#heard,#status{display:none;margin:0 0 .35em;padding:.3em .6em;border-radius:6px;font-size:15px}
+#heard{background:var(--cur)}
+#status{color:var(--muted);padding:0 .2em;font-size:13px}
 </style>
 </head>
 <body>
 <header>
   <div id="tabs"></div>
-  <button id="banner">New response below ↓</button>
+  <button id="banner">New response →</button>
 </header>
-<main id="main"><div id="empty">Waiting for a response.<br>Finish a turn in Claude Code, or paste one with ⌘V.</div></main>
+<main><div id="book" class="c"><div id="empty">Waiting for a response.<br>Finish a turn in Claude Code, or paste one with ⌘V.</div></div></main>
 <footer>
   <div id="heard"></div>
-  <div class="row"><textarea id="overall" rows="2" placeholder="Overall comment (o)"></textarea></div>
-  <div class="row"><button id="mic" title="Speak your marks: say a block number, a mark name, then your note">🎙 Voice (v)</button><span id="status">j / k move · [ ] switch session · n newest · u unmark</span>
-    <button id="copy">Copy prompt ⌘↵</button></div>
+  <div id="status"></div>
+  <div class="row">
+    <textarea id="overall" rows="1" placeholder="Your reply — type, or press v and speak"></textarea>
+    <button id="mic" title="Speak your reply (v)">🎙 Voice</button>
+    <button id="prev" title="Previous page (←)">‹</button><span id="pg">1 / 1</span><button id="next" title="Next page (→ or space)">›</button>
+    <button id="copy" title="Copy the reply (⇧⌘↵)">Copy</button><button id="send" title="Send to this session (⌘↵)">Send ⌘↵</button>
+  </div>
 </footer>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const store = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
-  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  set(k,v){ try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k); } catch(e){} }
 };
-let cfg = {marks:[], prompt_header:"", overall_label:"Overall", topics:[], speech_lang:"", default_mark:"comment", overall_word:"overall"};
-let doc = null, stack = [], docList = [], blocks = [], els = [], cur = -1, marks = {}, sent = false, pendingId = null, bannerGoto = -1;
+let cfg = {speech_lang:"", send:false, send_word:"send", transcribe:false};
+let doc = null, stack = [], docList = [], sent = false, pendingId = null, bannerGoto = null, page = 0;
 const unread = new Set();                    // sessions with a response not looked at yet
 const keyOf = d => d.session || d.id;
-const skip = b => b.type === "hr" || b.type === "sep";
+const nameOf = d => d.title || d.cwd || d.source;
+const book = $("book");
 
 /* ---------- markdown → blocks ---------- */
 function parseBlocks(md){
@@ -129,13 +125,6 @@ function parseBlocks(md){
   flush();
   return out;
 }
-function source(b){
-  if(b.type === "h") return "#".repeat(b.level) + " " + b.raw;
-  if(b.type === "li") return "  ".repeat(b.indent) + (b.marker === "•" ? "-" : b.marker) + " " + b.raw;
-  if(b.type === "code") return "```" + (b.lang||"") + "\n" + b.raw + "\n```";
-  if(b.type === "quote") return b.raw.split("\n").map(x => "> " + x).join("\n");
-  return b.raw;
-}
 function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function inline(s){
   const codes = [];
@@ -162,86 +151,28 @@ function contentHTML(b){
   return "<p>" + inline(b.raw) + "</p>";
 }
 
-/* ---------- rendering ---------- */
-const typeOf = id => cfg.marks.find(t => t.id === id) || {id, label:id};
-const colorOf = id => { const k = cfg.marks.findIndex(t => t.id === id); return "var(--m" + (k < 0 ? 5 : k % 5) + ")"; };
-function blockEl(i){
-  const b = blocks[i], row = document.createElement("div");
-  if(b.type === "hr"){ row.className = "hr"; row.innerHTML = "<hr>"; return row; }
-  if(b.type === "sep"){ row.className = "sep"; row.textContent = b.raw; return row; }
-  const m = marks[i];
-  row.className = "b" + (i === cur ? " cur" : "") + (m ? " marked" : "");
-  row.dataset.i = i;
-  if(m) row.style.setProperty("--mc", colorOf(m.type));
-  row.innerHTML = '<div class="n">' + b.n + '</div><div class="c">' + contentHTML(b) + "</div>";
-  if(i === cur || m){
-    const bar = document.createElement("div"); bar.className = "mk";
-    cfg.marks.forEach(t => {
-      if(!(i === cur) && !(m && m.type === t.id)) return;
-      const bt = document.createElement("button");
-      bt.style.setProperty("--mc", colorOf(t.id));
-      bt.textContent = t.label;
-      if(i === cur && t.key){ const k = document.createElement("kbd"); k.textContent = t.key; bt.appendChild(k); }
-      if(m && m.type === t.id) bt.className = "on";
-      bt.onclick = e => { e.stopPropagation(); setMark(i, t.id); };
-      bar.appendChild(bt);
-    });
-    if(m){
-      const ta = document.createElement("textarea");
-      ta.rows = Math.max(1, Math.min(8, (m.note.match(/\n/g)||[]).length + 1));
-      ta.placeholder = "Note (Esc to leave)"; ta.value = m.note;
-      ta.oninput = () => { m.note = ta.value; sent = false; persist(); };
-      ta.onclick = e => e.stopPropagation();
-      bar.appendChild(ta);
-    }
-    row.appendChild(bar);
-  }
-  row.onclick = e => { if(e.target.closest("a,button,textarea")) return; if(String(getSelection())) return; setCur(i, false); };
-  return row;
-}
-function redraw(i){ if(i < 0 || !els[i]) return; const el = blockEl(i); els[i].replaceWith(el); els[i] = el; }
-function renderAll(){
-  const main = $("main"); main.textContent = "";
-  if(earlierDoc()){ const bt = document.createElement("button"); bt.id = "earlier"; bt.textContent = "Show earlier response";
-    bt.onclick = showEarlier; main.appendChild(bt); }
-  els = blocks.map((b,i) => { const el = blockEl(i); main.appendChild(el); return el; });
-}
-function setCur(i, scroll){
-  if(i < 0 || i >= blocks.length || skip(blocks[i])) return;
-  const old = cur; cur = i; redraw(old); redraw(i);
-  if(scroll) els[i].scrollIntoView({block:"center", behavior:"smooth"});
-}
-function step(d){
-  let i = cur;
-  do { i += d; } while(i >= 0 && i < blocks.length && skip(blocks[i]));
-  if(i >= 0 && i < blocks.length) setCur(i, true);
-}
-function focusNote(i){ const ta = els[i] && els[i].querySelector("textarea"); if(ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
-function setMark(i, id, noFocus){
-  if(i < 0) return;
-  if(marks[i]) marks[i].type = id; else marks[i] = {type:id, note:""};
-  sent = false; persist(); redraw(i); if(!noFocus) focusNote(i); summary();
-}
-function unmark(i){ if(marks[i]){ delete marks[i]; persist(); redraw(i); summary(); } }
-function persist(){
-  if(!doc) return;
-  stack.forEach((d,k) => { const m = {};
-    blocks.forEach((b,i) => { if(b.doc === k && marks[i]) m[b.li] = marks[i]; });
-    store.set("rd:" + d.id, JSON.stringify({marks:m, overall: k === stack.length-1 ? $("overall").value : ""})); });
-}
-function dirty(){ return !sent && (Object.keys(marks).length > 0 || $("overall").value.trim() !== ""); }
-function summary(msg){
-  const k = Object.keys(marks).length;
-  $("status").textContent = msg || (k ? k + " marked" : "j / k move · [ ] switch session · n newest · u unmark");
-}
 
-/* ---------- documents ---------- */
-async function api(path, body){
-  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : undefined);
-  if(!r.ok) throw new Error(path + " " + r.status);
-  return r.json();
+/* ---------- pages ---------- */
+function html(d){ return parseBlocks(d.text).map(b => b.type === "hr" ? "<hr>" : contentHTML(b)).join(""); }
+function render(){
+  doc = stack[stack.length-1] || null;
+  if(!doc){ book.innerHTML = '<div id="empty">Waiting for a response.</div>'; pages(); return; }
+  book.innerHTML = (earlierDoc() ? '<button id="earlier">Show earlier response</button>' : "") +
+    stack.map((d,k) => '<section data-k="' + k + '">' + (k ? '<div class="sep">' + esc(d.ts.slice(11)) + "</div>" : "") + html(d) + "</section>").join("");
+  const e = $("earlier"); if(e) e.onclick = showEarlier;
+  pages();
 }
-const nameOf = d => d.title || d.cwd || d.source;
+const pageW = () => book.clientWidth + (parseFloat(getComputedStyle(book).columnGap) || 0);
+const pageCount = () => Math.max(1, Math.round((book.scrollWidth + pageW() - book.clientWidth) / pageW()));
+function pages(){ goPage(page); }
+function goPage(p){
+  page = Math.max(0, Math.min(pageCount()-1, p)); book.scrollLeft = page * pageW();
+  $("pg").textContent = (page+1) + " / " + pageCount();
+}
+function pageOf(el){ return Math.floor((el.offsetLeft + 1) / pageW()); }
+function status(msg){ const s = $("status"); s.textContent = msg || ""; s.style.display = msg ? "block" : "none"; pages(); clearTimeout(status.t); if(msg) status.t = setTimeout(() => status(""), 6000); }
+
+/* ---------- sessions ---------- */
 const tabKeys = [];                           // sessions in the order they first appeared, like browser tabs
 async function refreshList(){
   docList = await api("/api/docs");
@@ -251,11 +182,26 @@ async function refreshList(){
   const box = $("tabs"), mine = doc ? keyOf(doc) : null; box.textContent = "";
   tabKeys.forEach(k => {
     const d = latest[k], t = document.createElement("button");
-    t.className = "tab" + (k === mine ? " on" : "") + (unread.has(k) ? " new" : "");
-    t.textContent = nameOf(d); t.title = d.ts.slice(11) + " · " + d.preview.replace(/\s+/g," ");
-    t.onclick = () => { if(k !== mine){ persist(); load(d.id); } };
+    t.className = "tab" + (k === mine ? " on" : "") + (d.busy ? " busy" : unread.has(k) ? " new" : "");
+    t.textContent = nameOf(d);
+    const x = document.createElement("span"); x.className = "x"; x.textContent = "×"; x.title = "Close (w)";
+    x.onclick = e => { e.stopPropagation(); closeTab(k); }; t.appendChild(x); t.title = d.ts.slice(11) + " · " + d.preview.replace(/\s+/g," ");
+    t.onclick = () => { if(k !== mine) load(d.id); };
     box.appendChild(t); if(k === mine) t.scrollIntoView({block:"nearest", inline:"nearest"});
   });
+  if(cfg.new){ const p = document.createElement("button"); p.className = "tab" + (doc && doc.id === "new" ? " on" : ""); p.style.cssText = "flex:none;min-width:0;padding-right:.55em";
+    p.textContent = "+"; p.title = "New session (t)"; p.onclick = newTab; box.appendChild(p); }
+}
+async function closeTab(k){
+  const i = tabKeys.indexOf(k), mine = doc && keyOf(doc) === k;
+  const next = mine ? docList.find(d => keyOf(d) === (tabKeys[i+1] || tabKeys[i-1])) : null;
+  unread.delete(k); store.set("rd:draft:" + k, "");
+  try { await api("/api/close", {key:k}); } catch(e){ return; }
+  if(next) load(next.id); else if(mine){ stack = []; render(); refreshList().catch(()=>{}); } else refreshList().catch(()=>{});
+}
+function newTab(){                            // a blank page: the reply becomes the first prompt of a new session
+  stack = [{id:"new", session:"", source:"new", title:"New session", ts:"", text:"# New session\n\nType or speak your prompt, then send. It starts in `" + cfg.new_dir + "` and its answer opens as a new tab."}];
+  sent = false; page = 0; render(); $("overall").value = store.get("rd:draft:new") || ""; grow(); refreshList().catch(()=>{}); $("overall").focus();
 }
 function notice(){                            // n opens the newest unread session
   const d = docList.find(d => unread.has(keyOf(d)));
@@ -263,7 +209,7 @@ function notice(){                            // n opens the newest unread sessi
 }
 function switchSession(dir){
   const i = tabKeys.indexOf(doc ? keyOf(doc) : "") + dir, d = docList.find(d => keyOf(d) === tabKeys[i]);
-  if(d){ persist(); load(d.id); }
+  if(d) load(d.id);
 }
 function earlierDoc(){
   if(!stack.length || !stack[0].session) return null;
@@ -272,189 +218,82 @@ function earlierDoc(){
 }
 async function showEarlier(){
   const e = earlierDoc(); if(!e) return;
-  try { const d = await api("/api/doc?id=" + encodeURIComponent(e.id)); persist(); stack.unshift(d); build(); renderAll(); window.scrollTo(0,0); summary(); } catch(err){}
+  try { stack.unshift(await api("/api/doc?id=" + encodeURIComponent(e.id))); render(); goPage(0); } catch(err){}
 }
-function build(){
-  doc = stack[stack.length-1]; blocks = []; marks = {};
-  let n = 0, overall = "";
-  stack.forEach((d,k) => {
-    if(k > 0) blocks.push({type:"sep", raw:d.ts.slice(11)});
-    let saved = null; try { saved = JSON.parse(store.get("rd:" + d.id) || "null"); } catch(e){}
-    parseBlocks(d.text).forEach((b,li) => {
-      b.doc = k; b.li = li; if(!skip(b)) b.n = ++n;
-      if(saved && saved.marks && saved.marks[li] && !skip(b)) marks[blocks.length] = saved.marks[li];
-      blocks.push(b);
-    });
-    if(k === stack.length-1 && saved) overall = saved.overall || "";
-  });
-  $("overall").value = overall;
-  if(cur < 0 || cur >= blocks.length || skip(blocks[cur])) cur = blocks.findIndex(b => !skip(b));
+async function api(path, body){
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
 }
-function firstOf(k){ return blocks.findIndex(b => b.doc === k && !skip(b)); }
+function draft(){ if(doc) store.set("rd:draft:" + keyOf(doc), $("overall").value); grow(); }
+function grow(){ const o = $("overall"); o.style.height = "auto"; o.style.height = Math.min(o.scrollHeight + 2, 200) + "px"; pages(); }
 function show(d){
-  stack = [d]; sent = false; pendingId = null; bannerGoto = -1; cur = -1;
+  stack = [d]; sent = false; bannerGoto = null; page = 0;
   unread.delete(keyOf(d)); $("banner").style.display = "none";
-  build(); renderAll(); window.scrollTo(0,0); summary();
-  refreshList().then(() => { notice(); if(earlierDoc() && !$("earlier")) renderAll(); }).catch(()=>{});
+  render(); $("overall").value = store.get("rd:draft:" + keyOf(d)) || ""; grow();
+  refreshList().then(() => { notice(); if(earlierDoc() && !$("earlier")) render(); }).catch(()=>{});
 }
 async function load(id){ try { show(await api("/api/doc" + (id ? "?id=" + encodeURIComponent(id) : ""))); } catch(e){} }
 async function arrived(id){
   if(stack.some(d => d.id === id)) return;
   let d; try { d = await api("/api/doc?id=" + encodeURIComponent(id)); } catch(e){ return; }
-  const same = doc && d.session && d.session === doc.session;
-  if(same && !sent){                            // same conversation, feedback not sent yet: add below
-    const busy = dirty(); persist(); stack.push(d);
-    if(!busy) while(stack.length > 3) stack.shift();
-    const keep = busy ? blocks[cur] : null;
-    build(); if(keep){ const i = blocks.findIndex(b => b.doc === stack.length-1-(stack.length-1-keep.doc) && b.li === keep.li); if(i >= 0) cur = i; }
-    renderAll(); summary(); refreshList().catch(()=>{});
-    const first = firstOf(stack.length-1);
-    if(busy){ if(!pendingId){ bannerGoto = first; $("banner").textContent = "New response below ↓"; $("banner").style.display = "inline-block"; } }
-    else { cur = -1; setCur(first, false); els[first].scrollIntoView({block:"start"}); window.scrollBy(0,-90); }
-    return;
-  }
-  if(!doc){ show(d); return; }
-  unread.add(keyOf(d)); refreshList().then(notice).catch(()=>{});   // another session: tell, don't switch
+  if(!doc || (keyOf(d) === keyOf(doc) && sent) || (doc.id === "new" && sent)){ show(d); return; }
+  if(keyOf(d) !== keyOf(doc)){ unread.add(keyOf(d)); refreshList().then(notice).catch(()=>{}); return; }   // another session: tell, don't switch
+  stack.push(d); while(stack.length > 4) stack.shift();                       // same conversation, no reply sent yet: add after
+  const busy = $("overall").value.trim() !== "" || micOn;
+  render(); refreshList().catch(()=>{});
+  const first = book.querySelector('section[data-k="' + (stack.length-1) + '"]');
+  if(busy){ bannerGoto = first; $("banner").style.display = "inline-block"; } else goPage(pageOf(first));
 }
 async function pasteText(text){
   if(!text || !text.trim()) return;
-  try { const d = await api("/api/paste", {text}); pendingId = null; show(d); } catch(e){ summary("Paste failed"); }
+  try { show(await api("/api/paste", {text})); } catch(e){ status("Paste failed"); }
 }
 
-/* ---------- prompt ---------- */
-function excerpt(i){
-  const c = els[i].querySelector(".c");
-  const t = (c.querySelector(".li > span:last-child") || c).innerText.replace(/\s+/g," ").trim();
-  return t.length > 80 ? t.slice(0,80) + "…" : t;
-}
-function compile(){
-  const out = [cfg.prompt_header, ""];
-  Object.keys(marks).map(Number).sort((a,b) => a-b).forEach(i => {
-    const m = marks[i];
-    out.push("[" + blocks[i].n + "] " + typeOf(m.type).label + ' — "' + excerpt(i) + '"');
-    if(m.note.trim()) out.push(m.note.trim());
-    out.push("");
-  });
-  const ov = $("overall").value.trim();
-  if(ov) out.push(cfg.overall_label + ": " + ov);
-  return out.join("\n").trim();
-}
+/* ---------- reply ---------- */
 async function toClipboard(text){
   try { await navigator.clipboard.writeText(text); return true; } catch(e){}
-  const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-  document.body.appendChild(ta); ta.select();
+  const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
   let ok = false; try { ok = document.execCommand("copy"); } catch(e){}
   ta.remove(); return ok;
 }
-async function copyPrompt(){
+async function reply(direct){
+  const prompt = $("overall").value.trim();
   if(!doc) return;
-  if(!Object.keys(marks).length && !$("overall").value.trim()){ summary("Nothing marked yet"); return; }
-  const prompt = compile(), ok = await toClipboard(prompt);
-  const topic = "";
-  let where = "";
-  try {
-    const r = await api("/api/save", {
-      topic, source: doc.source + " · " + (doc.title || (doc.cwd || "").split("/").pop()), prompt,
-      overall: $("overall").value,
-      blocks: blocks.filter(b => !skip(b)).map(source),
-      marks: Object.keys(marks).map(Number).sort((a,b) => a-b).map(i => ({n:blocks[i].n, label:typeOf(marks[i].type).label, note:marks[i].note}))
-    });
-    where = " · saved " + r.path.split("/").slice(-2).join("/");
-  } catch(e){ where = " · save failed"; }
+  if(!prompt){ status("Nothing to send yet"); return; }
+  if(doc.id === "new"){
+    try { await api("/api/new", {prompt}); } catch(e){ status("Could not start a session"); return; }
+    sent = true; $("overall").value = ""; draft(); status("Started — the answer will open as a new tab"); return;
+  }
+  direct = direct && cfg.send && !!doc.session;
+  const name = nameOf(doc).split("/").pop();
+  if(direct){ try { await api("/api/send", {id:doc.id, prompt}); } catch(e){ status("Could not send — is this session still answering?"); return; } }
+  else if(!(await toClipboard(prompt))){ status("Copy failed"); return; }
+  api("/api/save", {source: doc.source + " · " + name, prompt, text: stack.map(d => d.text).join("\n\n---\n\n")}).catch(()=>{});
   sent = true;
-  summary((ok ? "Copied — paste into: " + nameOf(doc).split("/").pop() : "Copy failed — select the prompt manually") + where);
+  if(direct){ $("overall").value = ""; draft(); status("Sent to " + name + " — the answer will appear here"); refreshList().catch(()=>{}); }
+  else status("Copied — paste into: " + name);
 }
 
 /* ---------- voice ---------- */
-// Spoken form: "<number>번 <mark name> <note>" / "block 3 disagree <note>".
-// Every part is optional; text with no number goes to the current block.
-const SINO = {"일":1,"이":2,"삼":3,"사":4,"오":5,"육":6,"칠":7,"팔":8,"구":9};
-const NATIVE = {"두":2,"세":3,"네":4,"다섯":5,"여섯":6,"일곱":7,"여덟":8,"아홉":9,"열":10};
-function leadingNumber(t){
-  let m = /^(?:block|number|paragraph)\s*(\d+)[\s,.:]*/i.exec(t) || /^(\d+)\s*번[\s,.:]*/.exec(t);
-  if(m) return {n:+m[1], rest:t.slice(m[0].length)};
-  m = /^([일이삼사오육칠팔구])?십([일이삼사오육칠팔구])?\s*번[\s,.:]*/.exec(t);
-  if(m) return {n:(m[1] ? SINO[m[1]] : 1)*10 + (m[2] ? SINO[m[2]] : 0), rest:t.slice(m[0].length)};
-  m = /^([일삼사오육칠팔구])\s*번[\s,.:]*/.exec(t);          // "이번" is left alone: it usually means "this time"
-  if(m) return {n:SINO[m[1]], rest:t.slice(m[0].length)};
-  m = /^(두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번[\s,.:]*/.exec(t);  // "한번" is left alone too
-  if(m) return {n:NATIVE[m[1]], rest:t.slice(m[0].length)};
-  return null;
-}
-function parseVoice(text){
-  let t = text.trim(), n = null, type = null, overall = false;
-  const ow = (cfg.overall_word || "").toLowerCase();
-  if(ow && t.toLowerCase().startsWith(ow)){ overall = true; t = t.slice(ow.length).replace(/^[\s,.:]+/,""); }
-  else { const ln = leadingNumber(t); if(ln){ n = ln.n; t = ln.rest; } }
-  if(!overall){
-    const hit = cfg.marks.slice().sort((a,b) => b.label.length - a.label.length)
-      .find(m => t.toLowerCase().startsWith(m.label.toLowerCase()));
-    if(hit){ type = hit.id; t = t.slice(hit.label.length).replace(/^[\s,.:]+/,""); }
-    else if(n === null){                        // a mark name said mid-sentence as its own word ("... that part, question, ...")
-      const said = cfg.marks.find(m => !/\s/.test(m.label) && new RegExp("(^|[\\s,.])" + m.label.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "([\\s,.]|$)","i").test(t));
-      if(said) type = said.id;
-    }
-  }
-  return {n, type, overall, rest:t.trim()};
-}
-let voiceOverall = false, candEl = null;
-// Which block is the speaker talking about? Words they say are looked up in the
-// blocks; rare words count more. Returns -1 unless one block clearly stands out.
-function findSpoken(text){
-  const words = [...new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2))];
-  if(words.length < 2) return -1;
-  const idx = blocks.map((b,i) => skip(b) ? -1 : i).filter(i => i >= 0), low = idx.map(i => blocks[i].raw.toLowerCase());
-  const score = idx.map(() => 0), count = idx.map(() => 0);
-  words.forEach(w => {
-    const stem = w.length >= 3 ? w.slice(0,-1) : w;          // drop a trailing particle ("환율은" -> "환율")
-    const hits = low.map(t => t.includes(w) || t.includes(stem));
-    const df = hits.filter(Boolean).length; if(!df || df > low.length / 2) return;
-    hits.forEach((h,k) => { if(h){ score[k] += Math.log(1 + low.length / df); count[k]++; } });
-  });
-  let best = -1, second = 0;
-  score.forEach((v,k) => { if(best < 0 || v > score[best]){ if(best >= 0) second = Math.max(second, score[best]); best = k; } else second = Math.max(second, v); });
-  return best >= 0 && count[best] >= 2 && score[best] >= 1.4 * second ? idx[best] : -1;
-}
-function candidate(i){
-  if(candEl) candEl.classList.remove("cand");
-  candEl = i >= 0 && i !== cur ? els[i] : null;
-  if(candEl){ candEl.classList.add("cand"); candEl.scrollIntoView({block:"nearest"}); }
-}
+// Speaking adds to the reply. The send word, said on its own, sends it.
 function applyVoice(text){
-  const v = parseVoice(text);
-  if(!doc || (!v.rest && v.n === null && !v.type && !v.overall)) return;
-  if(v.overall) voiceOverall = true;
-  if(v.n !== null){
-    const i = blocks.findIndex(b => b.n === v.n);
-    if(i < 0){ heard("<b>No block " + v.n + "</b>"); return; }
-    voiceOverall = false; setCur(i, true);
-  }
-  if(v.n === null && !voiceOverall && cfg.voice_find !== false){ const i = findSpoken(v.rest); if(i >= 0) setCur(i, true); }
-  candidate(-1);
-  if(voiceOverall){
-    if(v.rest){ const o = $("overall"); o.value = (o.value.trim() ? o.value.trim() + " " : "") + v.rest; sent = false; persist(); }
-    return;
-  }
-  if(cur < 0) return;
-  if(v.type) setMark(cur, v.type, true);
-  if(v.rest){
-    if(!marks[cur]) setMark(cur, cfg.default_mark || (cfg.marks[0] || {}).id || "comment", true);
-    const m = marks[cur]; m.note = (m.note.trim() ? m.note.trim() + " " : "") + v.rest;
-    sent = false; persist(); redraw(cur); summary();
-  }
+  text = text.replace(/\s+/g," ").trim(); if(!text || !doc) return;
+  if(cfg.send_word && text.replace(/[\s.,!?。]+/g,"").toLowerCase() === cfg.send_word.replace(/\s+/g,"").toLowerCase()){ reply(true); return; }
+  const o = $("overall"); o.value = (o.value.trim() ? o.value.trim() + " " : "") + text; sent = false; draft(); o.scrollTop = o.scrollHeight;
 }
-function heard(html){ const h = $("heard"); h.style.display = "block"; h.innerHTML = html; }
+function heard(t){ const h = $("heard"); h.style.display = t === null ? "none" : "block"; h.innerHTML = t || ""; pages(); }
 let rec = null, micOn = false, pendingSpeech = "";
 // Two recognizers can run together. The browser's own is instant but rough: it
-// drives the live text and the outline. If the server has a transcribe command,
-// each phrase is also recorded and transcribed there, and that text is what gets
-// written; without one, the browser's text is written.
+// shows the live text. If the server has a transcribe command, each phrase is
+// also recorded and transcribed there, and that text is what gets written;
+// without one, the browser's text is written.
 let whisperOn = false, actx = null, astream = null, anode = null;
 let seg = [], pre = [], inSpeech = false, quietMs = 0, talkMs = 0, floor = 0.004, txQueue = Promise.resolve(), txPending = 0;
-function micLabel(){ if(micOn) $("mic").textContent = "● Listening" + (txPending ? " · writing…" : "") + " (v to stop)"; }
+function micLabel(){ if(micOn) $("mic").textContent = "● Listening" + (txPending ? " · writing…" : ""); }
 // Some browsers (Safari) end a phrase at a pause without ever marking it final,
 // so words still waiting are kept here and written when recognition stops or starts over.
-function flushSpeech(){ const t = pendingSpeech.trim(); pendingSpeech = ""; if(t && !whisperOn){ applyVoice(t); heard(esc(t)); } }
+function flushSpeech(){ const t = pendingSpeech.trim(); pendingSpeech = ""; if(t && !whisperOn) applyVoice(t); }
 function toWav(chunks, rate){                   // mono 16 kHz 16-bit
   const total = chunks.reduce((n,c) => n + c.length, 0), all = new Float32Array(total); let o = 0;
   chunks.forEach(c => { all.set(c, o); o += c.length; });
@@ -477,7 +316,7 @@ function cutSegment(rate){
     try {
       const r = await fetch("/api/transcribe", {method:"POST", headers:{"Content-Type":"audio/wav"}, body:wav});
       const t = ((await r.json()).text || "").replace(/\s+/g," ").trim();
-      if(t && !/^[\[(].*[\])]$/.test(t)){ applyVoice(t); heard(esc(t)); }
+      if(t && !/^[\[(].*[\])]$/.test(t)){ applyVoice(t); heard(""); }
     } catch(e){}
     txPending--; micLabel();
   });
@@ -503,7 +342,7 @@ async function startCapture(){
     anode.onaudioprocess = e => feedAudio(new Float32Array(e.inputBuffer.getChannelData(0)), actx.sampleRate);
     actx.createMediaStreamSource(astream).connect(anode); anode.connect(actx.destination);
     seg = []; pre = []; inSpeech = false; whisperOn = true;
-  } catch(e){ whisperOn = false; summary("Recording was not allowed — using the browser's recognition only"); }
+  } catch(e){ whisperOn = false; status("Recording was not allowed — using the browser's recognition only"); }
 }
 function stopCapture(){
   if(whisperOn && inSpeech && actx) cutSegment(actx.sampleRate);
@@ -512,10 +351,10 @@ function stopCapture(){
   if(astream){ astream.getTracks().forEach(t => t.stop()); astream = null; }
   if(actx){ try { actx.close(); } catch(e){} actx = null; }
 }
-function micStop(){ micOn = false; flushSpeech(); stopCapture(); if(rec){ try { rec.stop(); } catch(e){} } $("mic").classList.remove("on"); $("mic").textContent = "🎙 Voice (v)"; $("heard").style.display = "none"; }
+function micStop(){ micOn = false; flushSpeech(); stopCapture(); if(rec){ try { rec.stop(); } catch(e){} } $("mic").classList.remove("on"); $("mic").textContent = "🎙 Voice"; heard(null); }
 function micStart(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR && !cfg.transcribe){ summary("This browser has no speech recognition"); return; }
+  if(!SR && !cfg.transcribe){ status("This browser has no speech recognition"); return; }
   rec = null;
   if(SR){
     rec = new SR(); rec.continuous = true; rec.interimResults = true;
@@ -524,60 +363,66 @@ function micStart(){
       let interim = "";
       for(let k = e.resultIndex; k < e.results.length; k++){
         const r = e.results[k], t = r[0].transcript;
-        if(r.isFinal){ if(!whisperOn){ applyVoice(t); heard(esc(t)); } } else interim += t;
+        if(r.isFinal){ if(!whisperOn) applyVoice(t); } else interim += t;
       }
       if(pendingSpeech && interim && interim.length < pendingSpeech.length / 2 && !pendingSpeech.startsWith(interim.slice(0,4))) flushSpeech();
-      pendingSpeech = interim;
-      if(interim){ const v = parseVoice(interim);
-        if(cfg.voice_find !== false) candidate(v.n === null && !v.overall && !voiceOverall ? findSpoken(v.rest) : -1);
-        heard((v.overall ? "<b>" + esc(cfg.overall_label) + "</b> " : v.n !== null ? "<b>[" + v.n + "]</b> " : "") + (v.type ? "<b>" + esc(typeOf(v.type).label) + "</b> " : "") + esc(v.rest)); }
+      pendingSpeech = interim; heard(esc(interim));
     };
-    rec.onerror = e => { if((e.error === "not-allowed" || e.error === "service-not-allowed") && !cfg.transcribe){ micStop(); summary("Microphone or speech recognition was not allowed"); } };
+    rec.onerror = e => { if((e.error === "not-allowed" || e.error === "service-not-allowed") && !cfg.transcribe){ micStop(); status("Microphone or speech recognition was not allowed"); } };
     rec.onend = () => { flushSpeech(); if(micOn){ try { rec.start(); } catch(e){} } };
-    try { rec.start(); } catch(e){ if(!cfg.transcribe){ summary("Could not start voice input"); return; } }
+    try { rec.start(); } catch(e){ if(!cfg.transcribe){ status("Could not start voice input"); return; } }
   }
-  micOn = true; voiceOverall = false; pendingSpeech = "";
-  $("mic").classList.add("on"); micLabel(); heard("…");
+  micOn = true; pendingSpeech = "";
+  $("mic").classList.add("on"); micLabel(); heard("");
   if(cfg.transcribe) startCapture();
 }
 function micToggle(){ micOn ? micStop() : micStart(); }
 
 /* ---------- input ---------- */
 document.addEventListener("keydown", e => {
-  if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ e.preventDefault(); copyPrompt(); return; }
-  const inField = /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName);
+  if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ e.preventDefault(); reply(!e.shiftKey); return; }
+  const inField = e.target.tagName === "TEXTAREA";
   if(e.key === "Escape" && inField){ e.target.blur(); return; }
-  if(inField || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !doc) return;
-  const c = e.code;
-  if(c === "KeyJ" || c === "ArrowDown"){ e.preventDefault(); step(1); return; }
-  if(c === "KeyK" || c === "ArrowUp"){ e.preventDefault(); step(-1); return; }
-  if(c === "KeyU" || c === "Backspace"){ e.preventDefault(); unmark(cur); return; }
-  if(c === "KeyO"){ e.preventDefault(); $("overall").focus(); return; }
-  if(c === "KeyN" && pendingId){ e.preventDefault(); persist(); load(pendingId); return; }
-  if(c === "BracketLeft" || c === "BracketRight"){ e.preventDefault(); switchSession(c === "BracketLeft" ? -1 : 1); return; }
-  if(c === "KeyV"){ e.preventDefault(); micToggle(); return; }
-  if(c === "Enter"){ e.preventDefault(); focusNote(cur); return; }
-  const t = cfg.marks.find(t => t.key && c === "Key" + t.key.toUpperCase());
-  if(t){ e.preventDefault(); setMark(cur, t.id); }
+  if(inField || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+  const c = e.code, go = f => { e.preventDefault(); f(); };
+  if(c === "ArrowRight" || c === "Space" || c === "KeyJ" || c === "PageDown" || c === "ArrowDown") return go(() => goPage(page + (e.shiftKey && c === "Space" ? -1 : 1)));
+  if(c === "ArrowLeft" || c === "KeyK" || c === "PageUp" || c === "ArrowUp") return go(() => goPage(page - 1));
+  if(c === "KeyO" || c === "Enter") return go(() => $("overall").focus());
+  if(c === "KeyV") return go(micToggle);
+  if(c === "KeyT" && cfg.new) return go(newTab);
+  if(c === "KeyW" && doc && doc.id === "new") return go(() => load(""));
+  if(c === "KeyW" && doc) return go(() => closeTab(keyOf(doc)));
+  if(c === "KeyN" && pendingId) return go(() => load(pendingId));
+  if(c === "BracketLeft" || c === "BracketRight") return go(() => switchSession(c === "BracketLeft" ? -1 : 1));
 });
+let wheelAt = 0;
+book.addEventListener("wheel", e => {            // a swipe or wheel turns the page
+  if(e.target.closest("pre,.tw") && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, now = Date.now();
+  if(Math.abs(d) < 12 || now - wheelAt < 450) return;
+  wheelAt = now; goPage(page + (d > 0 ? 1 : -1));
+}, {passive:false});
 document.addEventListener("paste", e => {
-  if(/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  if(e.target.tagName === "TEXTAREA") return;
   const t = (e.clipboardData || window.clipboardData).getData("text");
   if(t){ e.preventDefault(); pasteText(t); }
 });
-$("copy").onclick = copyPrompt;
+window.addEventListener("resize", pages);
+$("prev").onclick = () => goPage(page - 1);
+$("next").onclick = () => goPage(page + 1);
+$("copy").onclick = () => reply(false);
+$("send").onclick = () => reply(true);
 $("mic").onclick = micToggle;
-$("banner").onclick = () => {
-  if(bannerGoto >= 0 && els[bannerGoto]){ els[bannerGoto].scrollIntoView({block:"start"}); window.scrollBy(0,-90); bannerGoto = -1; $("banner").style.display = "none"; }
-  
-};
-$("overall").oninput = () => { sent = false; persist(); };
+$("banner").onclick = () => { if(bannerGoto) goPage(pageOf(bannerGoto)); bannerGoto = null; $("banner").style.display = "none"; };
+$("overall").oninput = () => { sent = false; draft(); };
 
 (async function init(){
   try { cfg = await api("/api/config"); } catch(e){}
+  if(!cfg.send) $("send").style.display = "none";
   await load("");
   const es = new EventSource("/events");
-  es.onmessage = e => arrived(e.data);
+  es.onmessage = e => e.data === "!" ? refreshList().catch(()=>{}) : arrived(e.data);
 })();
 </script>
 </body>
