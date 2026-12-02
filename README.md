@@ -3,10 +3,9 @@
 A local page for reading an LLM's response and answering it properly.
 
 Chat makes you read a long answer and write your reply at the same time. This
-splits the two. The response fills a second screen as pages you turn, you
-answer by typing or by voice, and the reply goes straight back to the session
-it came from. Every round is also saved as a Markdown file, so the exchange
-leaves a record you can reread.
+splits the two. You keep talking in the app or terminal you already use; each
+finished response fills a second screen in columns, as pages you turn, so far
+more of it is visible at once.
 
 It sits outside any one tool: text comes in, text goes out.
 
@@ -45,6 +44,10 @@ server is not running.
 }
 ```
 
+Add the same command under `UserPromptSubmit` as well and the desk also knows
+which session you just wrote to: it switches to that tab and shows that Claude
+is working.
+
 The hook covers every Claude Code session on the machine. When the server
 starts, it also loads the last answer of each session active in the past 12
 hours (`recent_hours`, `recent_max` in the config; 0 turns it off), so the list
@@ -53,64 +56,40 @@ at the top has one row per session right away.
 ## Use
 
 The response fills the screen in columns, and you turn pages instead of
-scrolling. Your reply goes in the one box at the bottom.
+scrolling. The desk is read-only: you reply in the app or terminal.
 
 | Key | Action |
 |---|---|
 | `→` / `space` / `j` | Next page |
 | `←` / `k` | Previous page |
-| `o` or `Enter` | Write the reply |
-| `v` | Voice on / off |
-| `⌘Enter` | Send the reply to the session the response came from |
-| `⇧⌘Enter` | Copy the reply instead (to paste into another app) |
 | `[` / `]` | Previous / next session tab |
 | `n` | Open the newest unread session |
-| `t` | New session |
+| `f` | Follow on / off |
 | `w` | Close the tab |
-| `Esc` | Leave the reply box |
 
-**Send.** The reply is handed to `claude -p --resume <session>` in that
-session's folder, and the answer comes back to the same tab. Headless runs
-cannot ask for permissions, so tools you have not already allowed are refused.
-If the same session is also open in a terminal or the desktop app, that window
-will not show the new turns. Responses that were pasted in have no session, so
-they can only be copied.
+**Sessions.** Each session is a tab, named by the session's title. With Follow
+on, the desk shows whichever session is active: the one you just wrote to, or
+the one that just answered. If you touched the desk in the last 45 seconds it
+leaves you where you are and marks the other tab with a ● instead. A closed
+tab comes back only if that session answers again. "Show earlier response"
+brings back the previous answer of the same session.
 
-**New session.** The `+` tab starts a session from your first prompt, in the
-folder set by `new_dir`.
+Text size: use the browser's zoom (`⌘+` / `⌘-`).
 
-**Voice.** Press `v` and talk; what you say is added to the reply. Say the send
-word (`send_word`) on its own to send. It uses the browser's speech recognition
-(Safari and Chrome), in the language set by `speech_lang`.
+### Experimental: replying from the desk
 
-**Better transcription (optional).** The browser's recognition is instant but
-rough, and weak when languages mix. If you set `transcribe_cmd` to a command
-that prints the text of a WAV file, each phrase (cut at a pause of about a
-second) is recorded and transcribed by it, and that text is what gets written;
-the browser's text is then only the live preview. With
-[whisper.cpp](https://github.com/ggerganov/whisper.cpp):
-
-```json
-"transcribe_cmd": ["whisper-cli", "-m", "~/models/ggml-large-v3-turbo.bin",
-                   "-l", "auto", "-nt", "-np", "-f", "{wav}"]
-```
-
-The audio goes only to that command on your machine and is deleted after.
-
-**Sessions.** Each session is a tab, named by the session's title. Responses
-from the same session follow one another until you reply; the next response
-then starts fresh ("Show earlier response" brings the previous one back). A
-response from another session never replaces what you are reading: its tab gets
-a ●. A closed tab comes back only if that session answers again.
-
-Text size: use the browser's zoom (`⌘+` / `⌘-`). Each reply and the response it
-answers are saved as Markdown in `data_dir/inbox/`.
+Off by default. Setting `send_cmd` and `new_cmd` (see `server.py`) adds a reply
+box with voice input, a Send button and a `+` tab that starts a session. It
+works, but it turns the desk into a second client: a headless run cannot ask
+for permissions, and the app or terminal showing that session does not see the
+turns sent from here. `transcribe_cmd` (for example whisper.cpp) improves the
+voice input of that reply box.
 
 ## Your settings stay out of the repo
 
 Copy `config.example.json` to `~/.config/reading-desk/config.json` and edit it:
-the notes folder, the speech language, the send word, and the commands used to
-send, start a session, and transcribe.
+the port, how many recent sessions to load on start, and the experimental
+commands.
 
 ## Scope
 
@@ -118,9 +97,9 @@ The server listens on 127.0.0.1 only and rejects requests from other origins.
 Nothing leaves your machine except what the send command itself sends. Recent responses are held in memory and are gone when
 the server stops; saved records are the files in `data_dir`.
 
-Not built yet: showing what changed between two responses. An earlier version
-had per-block marks; they were dropped because they took space away from the
-text.
+Earlier versions had per-block marks and replying from the desk. Marks took
+space away from the text; replying meant rebuilding the client the response
+came from. Both taught the same thing: this is a screen for reading.
 
 ## Credit
 

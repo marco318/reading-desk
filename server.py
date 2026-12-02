@@ -33,13 +33,16 @@ DEFAULTS = {
     # {wav} where the file goes, e.g. ["whisper-cli", "-m", "~/models/ggml-large-v3-turbo.bin",
     # "-l", "auto", "-nt", "-np", "-f", "{wav}"]. Empty = use the browser's recognition only.
     "transcribe_cmd": [],
-    # Send: the command that hands your prompt (on stdin) to the session the
-    # response came from; it runs in that session's folder. [] = copy only.
+    # Experimental, off by default: the desk is a place to read. Send hands your
+    # reply (on stdin) to the session the response came from, in that session's
+    # folder, e.g. ["claude", "-p", "--resume", "{session}"]. A headless run cannot
+    # ask for permissions and the app or terminal showing that session will not
+    # see the new turns.
     # The word that sends when spoken on its own, and the longest a run may take.
-    "send_cmd": ["claude", "-p", "--resume", "{session}"],
-    # New session: the command that starts one from your prompt (on stdin), and
-    # the folder it runs in.
-    "new_cmd": ["claude", "-p", "--output-format", "json"],
+    "send_cmd": [],
+    # New session, same caveats: e.g. ["claude", "-p", "--output-format", "json"],
+    # and the folder it runs in.
+    "new_cmd": [],
     "new_dir": "~",
     "send_word": "send",
     "send_timeout": 1800,
@@ -223,6 +226,8 @@ def from_hook(body):
     since the previous hook call is collected from the transcript.
     """
     session = body.get("session_id") or ""
+    with LOCK:
+        SENDING.pop(session, None)
     final = body.get("last_assistant_message")
     final = final.strip() if isinstance(final, str) else ""
     path = body.get("transcript_path") or ""
@@ -389,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
                 items = [
                     {"id": d["id"], "ts": d["ts"], "source": d["source"], "session": d["session"],
                      "title": d["title"], "cwd": os.path.basename(d["cwd"]), "preview": d["text"][:70],
-                     "busy": d["session"] in SENDING}
+                     "busy": time.time() - SENDING.get(d["session"], 0) < 1800}
                     for d in reversed(DOCS)
                 ]
             return self.send(200, items)
@@ -439,6 +444,14 @@ class Handler(BaseHTTPRequestHandler):
         body = self.read_json()
         if body is None:
             return self.send(400, {"error": "bad json"})
+        if path == "/hook" and body.get("hook_event_name") == "UserPromptSubmit":
+            session = str(body.get("session_id") or "")
+            with LOCK:
+                SENDING[session] = time.time()
+                title = SESS.get(session, {}).get("title", "")
+            notify("focus:" + json.dumps({"session": session, "prompt": str(body.get("prompt") or "")[:2000],
+                                          "cwd": os.path.basename(str(body.get("cwd") or "")), "title": title}))
+            return self.send(200, b"")
         if path == "/hook":
             threading.Thread(target=from_hook, args=(body,), daemon=True).start()
             return self.send(200, b"")
